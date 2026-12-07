@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CaseWatch</title>
+<script>document.documentElement.classList.add("js")</script>
 <meta name="description" content="CaseWatch reads Indian court case status from eCourts and alerts you when a watched case changes.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -36,6 +37,9 @@ nav .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:6px 22px;padding:12
 .brand i::after{content:"";position:absolute;left:-3px;right:-3px;top:7px;height:3px;background:var(--tape)}
 nav a:not(.brand){text-decoration:none;color:var(--soft);font-size:15px;padding:10px 0}
 nav a:not(.brand):hover{color:var(--ink)}
+nav a[aria-current=page]{color:var(--ink);font-weight:600;box-shadow:inset 0 -3px var(--tape)}
+.js .pg:not(.on),.js .pg-what:not(.on){display:none}
+
 .hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.55fr);gap:clamp(24px,4vw,56px);align-items:center}
 .lede{font-size:18px;color:var(--soft);margin-top:16px}
 .acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
@@ -101,7 +105,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 28px;justify-content:space-betw
 
 <nav aria-label="Main">
   <div class="wrap">
-    <a class="brand" href="#top"><i aria-hidden="true"></i>CaseWatch</a>
+    <a class="brand" href="#home"><i aria-hidden="true"></i>CaseWatch</a>
     <a href="#what">What it does</a>
     <a href="#how">How it works</a>
     <a href="#status">Portal status</a>
@@ -110,7 +114,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 28px;justify-content:space-betw
   </div>
 </nav>
 
-<header class="band" id="top">
+<header class="band pg" id="home">
   <div class="wrap hero">
     <div>
       <h1>Know the day your court case moves</h1>
@@ -151,7 +155,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 28px;justify-content:space-betw
   <p class="wrap note">The case card shows the redacted test fixture; the alert is a sample of the message format.</p>
 </header>
 
-<section class="band manila" id="what">
+<section class="band manila pg" id="what">
   <div class="wrap">
     <h2>One case number in, the whole court record out</h2>
     <p>Most Indian court portals have no public API. CaseWatch talks to them the way their own pages do, then turns the result into clean JSON, alerts and calendar dates.</p>
@@ -175,7 +179,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 28px;justify-content:space-betw
   </div>
 </section>
 
-<section class="band" id="how">
+<section class="band pg" id="how">
   <div class="wrap">
     <h2>From a government portal to your phone</h2>
     <p>Each portal gets an adapter. Every request it makes is copied from what the portal's own JavaScript sends, and is marked by how far it has been proven.</p>
@@ -183,7 +187,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 28px;justify-content:space-betw
   </div>
 </section>
 
-<section class="band manila" id="status">
+<section class="band manila pg" id="status">
   <div class="wrap split">
     <div>
       <h2>What works today, stated plainly</h2>
@@ -201,7 +205,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 28px;justify-content:space-betw
   </div>
 </section>
 
-<section class="band" id="api">
+<section class="band pg" id="api">
   <div class="wrap split">
     <div>
       <h2>A small API on AWS Lambda</h2>
@@ -223,7 +227,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 28px;justify-content:space-betw
   </div>
 </section>
 
-<section class="band manila" id="start">
+<section class="band manila pg" id="start">
   <div class="wrap split">
     <div>
       <h2>Run it in five minutes</h2>
@@ -244,7 +248,7 @@ python -m casewatch calendar UKHC010000012024 -o hearings.ics</pre></div>
   </div>
 </section>
 
-<section class="band cta">
+<section class="band cta pg-what">
   <div class="wrap">
     <h2 style="margin:0">Track a case without refreshing a portal every morning</h2>
     <div class="acts" style="margin:0">
@@ -330,6 +334,20 @@ python -m casewatch calendar UKHC010000012024 -o hearings.ics</pre></div>
   };
   const ro = new ResizeObserver(draw);
   ro.observe(s);
+
+  // One page per nav item: the hash picks which section shows, so each page has its own link.
+  const pages = [...document.querySelectorAll(".pg")].map(e => e.id);
+  const show = () => {
+    const id = pages.includes(location.hash.slice(1)) ? location.hash.slice(1) : "home";
+    for (const e of document.querySelectorAll(".pg")) e.classList.toggle("on", e.id === id);
+    document.querySelector(".pg-what").classList.toggle("on", id === "what");
+    for (const a of document.querySelectorAll("nav a:not(.brand)"))
+      a.getAttribute("href") === "#" + id ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current");
+    document.title = id === "home" ? "CaseWatch" : `${document.getElementById(id).querySelector("h2").textContent} · CaseWatch`;
+    scrollTo(0, 0);
+  };
+  addEventListener("hashchange", show);
+  show();
 }
 </script>
 </body>
