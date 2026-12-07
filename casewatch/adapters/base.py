@@ -37,6 +37,7 @@ class Endpoint:
     url: str = ""
     headers: dict = field(default_factory=dict)
     form: dict = field(default_factory=dict)  # values may hold {placeholders} filled from call() params
+    json: dict = field(default_factory=dict)  # JSON body, same placeholders (Angular portals post JSON)
     note: str = ""
 
 
@@ -80,9 +81,9 @@ class PortalAdapter:
             return {k: str(v).format(**params) for k, v in d.items()}
 
         try:
+            body = {"json": fill(ep.json)} if ep.json else {"data": fill(ep.form) or None}
             r = self.session.request(
-                ep.method, ep.url.format(**params), headers=fill(ep.headers),
-                data=fill(ep.form) or None, timeout=self.timeout,
+                ep.method, ep.url.format(**params), headers=fill(ep.headers), timeout=self.timeout, **body,
             )
         except requests.RequestException as e:
             # Exception text can carry the full URL; keep only the type.

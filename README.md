@@ -17,6 +17,11 @@ Python on AWS Lambda + API Gateway, with DynamoDB and Secrets Manager.
 | High Court | captcha `GET securimage/securimage_show.php` | **verified** | Live; a person typed it |
 | High Court | search `POST index_qry.php?action_code=showRecords` | **verified** | Live: 55 cases returned for a party-name search |
 | High Court | **case details** `POST cases_qry/o_civil_case_history.php` | **verified** | Live: full case read, 10 hearings, 5 orders, 3 IAs |
+| GST | landing `GET /services/searchtp` | pending capture | From the portal's JS (searchtpCtrl1.0.js) |
+| GST | captcha `GET /services/captcha` | pending capture | From the portal's JS (directives2.0.js); 6 digits |
+| GST | taxpayer search `POST /services/api/search/tp` (JSON `{gstin, captcha}`) | pending capture | From the portal's JS; error codes mapped, success reply not saved yet |
+
+**GST:** `valid_gstin()` checks the format and the check character with the same mod-36 sum as the portal's own `checkGstn()`, compared against it on 6 GSTINs. An invalid GSTIN is never sent. `python -m casewatch gst-live GSTIN` stops with 501 until a real reply is captured; the reply is returned as the portal's JSON, unmapped, so no field name is guessed.
 
 **Live High Court reads work** (`python -m casewatch hc-live …`). The daily checker skips High Court cases unless `HC_POLLING=on`, because the details request needs no captcha and polling it would get around the captcha on searches. That's a policy decision, not a technical one (see docs/HAR_NOTES.md).
 

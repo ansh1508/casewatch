@@ -14,6 +14,7 @@ from .adapters.base import NotCaptured, PortalError, portal_status
 from .adapters import for_cnr
 from .adapters.ecourts import ECourts, ManualSolver
 from .adapters.ecourts_hc import ECourtsHC
+from .adapters.gst import GST, valid_gstin
 
 
 def main():
@@ -55,6 +56,10 @@ def main():
                     help="include High Court cases (their details request skips the search captcha, see docs/HAR_NOTES.md)")
     ck.add_argument("--remind-days", type=int, default=1, help="remind this many days before a hearing (default 1)")
 
+    gl = sub.add_parser("gst-live", help="LIVE GST taxpayer search by GSTIN: you type the captcha")
+    gl.add_argument("gstin")
+    gl.add_argument("--save-raw", metavar="DIR", help="save the raw replies here (redact before committing)")
+
     hr = sub.add_parser("har", help="inspect a HAR capture")
     hr.add_argument("file")
     hr.add_argument("--filter", default="", help="only URLs containing this")
@@ -76,6 +81,8 @@ def main():
         print(f"wrote {a.out} ({len(cases)} case(s))")
     elif a.cmd == "hc-live":
         hc_live(a)
+    elif a.cmd == "gst-live":
+        gst_live(a)
     elif a.cmd == "watch":
         watch(a)
     elif a.cmd == "check":
@@ -155,6 +162,35 @@ def check(a):
         time.sleep(a.every * 60)
 
 
+def save_raw(adapter, folder):
+    if folder and adapter.raw:
+        out = Path(folder)
+        out.mkdir(parents=True, exist_ok=True)
+        for name, data in adapter.raw.items():
+            (out / name).write_bytes(data)
+        print(f"raw replies saved to {out}/ - redact names before committing")
+
+
+def gst_live(a):
+    gstin = a.gstin.strip().upper()
+    if not valid_gstin(gstin):
+        raise SystemExit("not a valid GSTIN: wrong format or check character (nothing was sent)")
+    print("LIVE: talking to services.gst.gov.in (read-only). Endpoints still marked 'captured' are being tried.")
+    g = GST(mode="live", allow_captured=True)
+    try:
+        img = Path("captcha.png")
+        img.write_bytes(g.start())
+        webbrowser.open(img.resolve().as_uri())
+        code = ask(f"captcha saved to {img} (opened if possible) - type the 6 digits: ")
+        if not re.fullmatch(r"\d{6}", code):
+            raise SystemExit("the GST captcha is 6 digits")
+        print(json.dumps(g.search(gstin, code), indent=2, ensure_ascii=False))
+    except (NotCaptured, PortalError) as e:
+        raise SystemExit(f"{type(e).__name__}: {e}")
+    finally:
+        save_raw(g, a.save_raw)
+
+
 def ask(prompt):
     return input(prompt).strip()
 
@@ -199,12 +235,7 @@ def hc_live(a):
     except (NotCaptured, PortalError) as e:
         raise SystemExit(f"{type(e).__name__}: {e}")
     finally:
-        if a.save_raw and hc.raw:
-            out = Path(a.save_raw)
-            out.mkdir(parents=True, exist_ok=True)
-            for name, data in hc.raw.items():
-                (out / name).write_bytes(data)
-            print(f"raw replies saved to {out}/ - contain real names, redact before committing")
+        save_raw(hc, a.save_raw)
 
 
 if __name__ == "__main__":

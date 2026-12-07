@@ -121,7 +121,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 28px;justify-content:space-betw
       </div>
       <div class="facts">
         <span><b>5 of 5</b> High Court requests verified live</span>
-        <span><b>54</b> offline tests</span>
+        <span><b>68</b> offline tests</span>
         <span>Read-only, always</span>
       </div>
     </div>
@@ -280,7 +280,9 @@ python -m casewatch calendar UKHC010000012024 -o hearings.ics</pre></div>
     ["High Court", "Case details", "verified"],
     ["District", "Session and captcha image", "verified"],
     ["District", "First request token", "captured"],
-    ["District", "Search by CNR", "pending"]
+    ["District", "Search by CNR", "pending"],
+    ["GST", "GSTIN check digit (offline, matches the portal's own code)", "verified"],
+    ["GST", "Taxpayer search", "pending"]
   ];
   const cls = {verified: "v", captured: "c", pending: "p"};
   document.getElementById("rows").innerHTML = status.map(r =>

@@ -123,5 +123,35 @@
         }
       }
     }
+  },
+  "gst": {
+    "timeout_s": 20,
+    "endpoints": {
+      "landing": {
+        "status": "pending_capture",
+        "method": "GET",
+        "url": "https://services.gst.gov.in/services/searchtp",
+        "note": "From the portal's own JS 2026-12-07 (searchtpCtrl1.0.js, directives2.0.js); not replayed, no reply saved yet. Page that sets the session cookies."
+      },
+      "captcha": {
+        "status": "pending_capture",
+        "method": "GET",
+        "url": "https://services.gst.gov.in/services/captcha",
+        "note": "From the portal's own JS 2026-12-07 (searchtpCtrl1.0.js, directives2.0.js); not replayed, no reply saved yet. loadCaptcha() fetches /services/captcha?rnd=<random>; 6-digit captcha."
+      },
+      "search": {
+        "status": "pending_capture",
+        "method": "POST",
+        "url": "https://services.gst.gov.in/services/api/search/tp",
+        "json": {
+          "gstin": "{gstin}",
+          "captcha": "{captcha}"
+        },
+        "headers": {
+          "Referer": "https://services.gst.gov.in/services/searchtp"
+        },
+        "note": "From the portal's own JS 2026-12-07 (searchtpCtrl1.0.js, directives2.0.js); not replayed, no reply saved yet. searchTaxpayerpre() posts {gstin, captcha}. errorCode SWEB_9000 = wrong captcha, SWEB_9032/9035 = invalid GSTIN, SWEB_9034 = missing field. Success fields seen in JS: dty, sts, ctj, stj, pradr.adr, nba; full shape unknown until a reply is saved."
+      }
+    }
   }
 }
