@@ -1,0 +1,109 @@
+{
+  "ecourts": {
+    "timeout_s": 20,
+    "headers": {
+      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
+    },
+    "endpoints": {
+      "landing": {
+        "status": "verified",
+        "method": "GET",
+        "url": "https://services.ecourts.gov.in/ecourtindia_v6/",
+        "note": "Replayed from Python 2026-12-07: 200, sets SERVICES_SESSID and JSESSION cookies. The page's own #app_token is EMPTY; the first token comes from getCaptcha."
+      },
+      "token": {
+        "status": "captured",
+        "method": "POST",
+        "url": "https://services.ecourts.gov.in/ecourtindia_v6/?p=casestatus/getCaptcha",
+        "headers": {
+          "X-Requested-With": "XMLHttpRequest",
+          "delimeter": "hd7934tf",
+          "Fgyr834": "hd7934tf"
+        },
+        "form": {
+          "ajax_req": "true",
+          "app_token": ""
+        },
+        "note": "Request shape from common_header.js refreshCaptcha() + components.js ajaxCall(). Browser reply = {div_captcha, app_token} (fixture saved). Python replay got {errormsg: 'Invalid Request', app_token: ''}: something the browser sends is still missing. Compare a full browser HAR of this request header by header."
+      },
+      "captcha": {
+        "status": "verified",
+        "method": "GET",
+        "url": "https://services.ecourts.gov.in/ecourtindia_v6/vendor/securimage/securimage_show.php",
+        "note": "Replayed from Python 2026-12-07: 200 image/png. The browser adds ?<random>, taken from div_captcha. Securimage ties the answer to the session cookie."
+      },
+      "search": {
+        "status": "pending_capture",
+        "method": "POST",
+        "url": "https://services.ecourts.gov.in/ecourtindia_v6/?p=cnr_status/searchByCNR/",
+        "headers": {
+          "X-Requested-With": "XMLHttpRequest",
+          "delimeter": "hd7934tf",
+          "Fgyr834": "hd7934tf"
+        },
+        "form": {
+          "cino": "{cnr}",
+          "fcaptcha_code": "{captcha}",
+          "ajax_req": "true",
+          "app_token": "{token}"
+        },
+        "note": "Request shape from searchByCNR.js funViewCinoHistory() + ajaxCall(). Reply envelope per that JS: {status: 0 = rejected (captcha), 1 = found; casetype_list: HTML; div_captcha; errormsg; app_token (rotates)}. casetype_list HTML not captured yet."
+      }
+    }
+  },
+  "ecourts_hc": {
+    "timeout_s": 20,
+    "headers": {
+      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
+    },
+    "endpoints": {
+      "benches": {
+        "status": "captured",
+        "method": "POST",
+        "url": "https://hcservices.ecourts.gov.in/hcservices/cases_qry/index_qry.php",
+        "form": {
+          "action_code": "fillHCBench",
+          "state_code": "{state_code}",
+          "appFlag": "web"
+        },
+        "note": "From fillCourtBench() in main.php. Browser reply 2026-12-07 for state 15: '0~Select Bench#1~High Court of Uttarakhand#' (fixture). Not replayed from Python."
+      },
+      "captcha": {
+        "status": "pending_capture",
+        "method": "GET",
+        "url": "https://hcservices.ecourts.gov.in/hcservices/securimage/securimage_show.php",
+        "note": "Seen in the browser network log; not replayed from Python."
+      },
+      "search": {
+        "status": "captured",
+        "method": "POST",
+        "url": "https://hcservices.ecourts.gov.in/hcservices/cases_qry/index_qry.php?action_code=showRecords",
+        "form": {
+          "court_code": "{court_code}",
+          "state_code": "{state_code}",
+          "court_complex_code": "{court_complex_code}",
+          "caseStatusSearchType": "CSpartyName",
+          "captcha": "{captcha}",
+          "f": "{status}",
+          "petres_name": "{party}",
+          "rgyear": "{year}"
+        },
+        "note": "Form fields from the example in a funShowRecords() comment, not from the actual request body. Party-name search reply captured 2026-12-07: {con: [JSON string of case records]} (fixture). Captcha required."
+      },
+      "history": {
+        "status": "captured",
+        "method": "POST",
+        "url": "https://hcservices.ecourts.gov.in/hcservices/cases_qry/o_civil_case_history.php",
+        "form": {
+          "court_code": "{court_code}",
+          "state_code": "{state_code}",
+          "court_complex_code": "{court_complex_code}",
+          "case_no": "{case_no}",
+          "cino": "{cnr}",
+          "appFlag": ""
+        },
+        "note": "From viewHistory() in main.php. Sends NO captcha: its inputs come from a captcha-gated search. Reply captured 2026-12-07 as HTML (fixture). Not replayed from Python: see docs/HAR_NOTES.md on whether polling it is acceptable."
+      }
+    }
+  }
+}

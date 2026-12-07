@@ -1,0 +1,3 @@
+requests>=2.31
+beautifulsoup4>=4.12
+# boto3 ships with the Lambda Python image; install it locally only to deploy or run against AWS.

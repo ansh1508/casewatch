@@ -1,0 +1,6 @@
+__pycache__/
+.pytest_cache/
+.aws-sam/
+# Raw captures hold your session cookies and other people's case data.
+*.har
+captcha.png

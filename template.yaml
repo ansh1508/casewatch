@@ -1,0 +1,64 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: CaseWatch - eCourts case status API + daily change alerts
+
+Parameters:
+  AlertSecretName:
+    Type: String
+    Default: casewatch/telegram
+    Description: Secrets Manager secret holding {"bot_token", "chat_id"}
+
+Globals:
+  Function:
+    PackageType: Image
+    MemorySize: 256
+    Environment:
+      Variables:
+        TABLE_NAME: !Ref Watchlist
+        CASEWATCH_MODE: live
+        ALERT_SECRET_NAME: !Ref AlertSecretName
+
+Resources:
+  Api:
+    Type: AWS::Serverless::Api
+    Properties:
+      StageName: prod
+      Auth:
+        ApiKeyRequired: true # no anonymous callers
+        UsagePlan:
+          CreateUsagePlan: PER_API
+          Throttle: { RateLimit: 1, BurstLimit: 2 } # protects the portal as much as us
+
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Timeout: 29 # API Gateway's own limit
+      ImageConfig: { Command: ["casewatch.handlers.api.handler"] }
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref Watchlist }
+      Events:
+        Case: { Type: Api, Properties: { RestApiId: !Ref Api, Path: /case, Method: get } }
+        Watch: { Type: Api, Properties: { RestApiId: !Ref Api, Path: /watch, Method: post } }
+    Metadata: { Dockerfile: Dockerfile, DockerContext: ., DockerTag: v1 }
+
+  CheckerFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Timeout: 300
+      ImageConfig: { Command: ["casewatch.handlers.checker.handler"] }
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref Watchlist }
+        - AWSSecretsManagerGetSecretValuePolicy:
+            SecretArn: !Sub arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${AlertSecretName}-*
+      Events:
+        Daily: { Type: Schedule, Properties: { Schedule: cron(30 2 * * ? *) } } # 08:00 IST
+    Metadata: { Dockerfile: Dockerfile, DockerContext: ., DockerTag: v1 }
+
+  Watchlist:
+    Type: AWS::Serverless::SimpleTable
+    Properties:
+      PrimaryKey: { Name: cnr, Type: String }
+
+Outputs:
+  ApiUrl:
+    Value: !Sub https://${Api}.execute-api.${AWS::Region}.amazonaws.com/prod
