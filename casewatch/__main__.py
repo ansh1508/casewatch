@@ -56,6 +56,9 @@ def main():
                     help="include High Court cases (their details request skips the search captcha, see docs/HAR_NOTES.md)")
     ck.add_argument("--remind-days", type=int, default=1, help="remind this many days before a hearing (default 1)")
 
+    wb = sub.add_parser("web", help="open the CaseWatch app in your browser (runs on this computer only)")
+    wb.add_argument("--port", type=int, default=8765)
+
     gl = sub.add_parser("gst-live", help="LIVE GST taxpayer search by GSTIN: you type the captcha")
     gl.add_argument("gstin")
     gl.add_argument("--save-raw", metavar="DIR", help="save the raw replies here (redact before committing)")
@@ -81,6 +84,16 @@ def main():
         print(f"wrote {a.out} ({len(cases)} case(s))")
     elif a.cmd == "hc-live":
         hc_live(a)
+    elif a.cmd == "web":
+        from .web import serve
+        httpd = serve(a.port)
+        url = f"http://127.0.0.1:{a.port}/"
+        print(f"CaseWatch is running at {url} (LIVE portal, read-only). Press Ctrl+C to stop.")
+        webbrowser.open(url)
+        try:
+            httpd.serve_forever()
+        except KeyboardInterrupt:
+            pass
     elif a.cmd == "gst-live":
         gst_live(a)
     elif a.cmd == "watch":

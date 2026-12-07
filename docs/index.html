@@ -125,7 +125,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 28px;justify-content:space-betw
       </div>
       <div class="facts">
         <span><b>5 of 5</b> High Court requests verified live</span>
-        <span><b>68</b> offline tests</span>
+        <span><b>75</b> offline tests</span>
         <span>Read-only, always</span>
       </div>
     </div>
@@ -238,6 +238,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 28px;justify-content:space-betw
     <div>
       <div class="code"><button class="copy" type="button" data-for="c1">Copy</button><pre id="c1">pip install -r requirements.txt pytest
 pytest -q
+python -m casewatch web
 python -m casewatch status
 python -m casewatch hc-live --state 15 --party "Name" --year 2024
 python -m casewatch watch list

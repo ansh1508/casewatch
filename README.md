@@ -71,6 +71,14 @@ python -m casewatch hc-live --state 15 --party "Name" --year 2024 --save-raw cap
 ```
 ```
 
+## The app
+```
+python -m casewatch web
+```
+Opens CaseWatch in your browser (it runs on this computer only, at `127.0.0.1:8765`). Pick the court, then the High Court and bench, then search by party name and year. You type the captcha, pick a case, and read its summary, parties, hearings, orders and applications. **Add to My cases** keeps it on the **My cases** page, where you can open any saved case without a captcha; `check` (below) keeps those copies current and alerts you.
+
+District courts and the case-number search show as "not available yet": their portal requests haven't been confirmed. The app only answers requests from its own page (a custom header plus a Host check), so other websites can't use it.
+
 ## Automatic updates on your own computer
 No AWS needed. The watchlist is a JSON file (`~/.casewatch/watchlist.json`, or set `CASEWATCH_WATCHLIST`). It holds case details with names, so it lives outside the repo.
 

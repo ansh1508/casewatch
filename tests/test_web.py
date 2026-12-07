@@ -1,0 +1,94 @@
+"""Local web app, driven through dispatch() with a fake portal that answers with the real redacted replies."""
+import json
+
+from casewatch.adapters.base import FIXTURES
+from casewatch.adapters.ecourts_hc import ECourtsHC
+from casewatch.store import FileStore
+from casewatch.web import App, dispatch
+
+from .test_hc_live_flow import Portal, Resp
+
+OK = {"X-CaseWatch": "1", "Host": "127.0.0.1:8765"}
+LANDING = (FIXTURES / "ecourts_hc" / "landing" / "default.html").read_bytes()
+
+
+class WebPortal(Portal):
+    def request(self, method, url, **kw):
+        if url.endswith("main.php"):
+            self.calls.append((method, url, kw.get("data"), kw.get("headers")))
+            return Resp(LANDING)
+        return super().request(method, url, **kw)
+
+
+def make(tmp_path):
+    portal = WebPortal()
+    app = App(FileStore(tmp_path / "w.json"), lambda: ECourtsHC(mode="live", session=portal))
+    def call(method, path, body=None, query=None, headers=OK):
+        code, ctype, data = dispatch(app, method, path, query or {}, json.dumps(body).encode() if body else b"", headers)
+        return code, (data if ctype == "image/png" else json.loads(data))
+    return call, portal
+
+
+def test_parse_states_from_raw_landing():
+    states = ECourtsHC.parse_states(LANDING)
+    assert len(states) == 25 and states["15"] == "High Court of Uttarakhand" and "0" not in states
+
+
+def test_full_journey(tmp_path):
+    call, portal = make(tmp_path)
+    assert call("GET", "/api/states")[1]["15"] == "High Court of Uttarakhand"
+    assert call("GET", "/api/benches", query={"state": ["15"]})[1] == {"1": "High Court of Uttarakhand"}
+    assert call("GET", "/api/captcha") == (200, b"\x89PNG fake")
+    code, rows = call("POST", "/api/search", {"state": "15", "bench": "1", "party": "Some Name", "year": "2024",
+                                              "captcha": "ab12c", "status": "Pending"})
+    assert code == 200 and rows[0]["cnr"] == "UKHC010000012024"
+    code, case = call("POST", "/api/case", {"cnr": rows[0]["cnr"], "ref": rows[0]["ref"]})
+    assert code == 200 and len(case["hearings"]) == 10
+    assert call("POST", "/api/watch", {"cnr": rows[0]["cnr"], "ref": rows[0]["ref"], "details": case})[0] == 200
+    [mine] = call("GET", "/api/cases")[1]
+    assert mine["ref"] == rows[0]["ref"] and mine["last_state"]["case_stage"] == case["case_stage"]
+    assert call("DELETE", "/api/watch", query={"cnr": ["UKHC010000012024"]})[1] == {"removed": True}
+    assert call("GET", "/api/cases")[1] == []
+    # the search went out exactly as the portal's own form sends it
+    search = next(c for c in portal.calls if c[1].endswith("showRecords"))
+    assert search[2]["petres_name"] == "Some Name" and search[2]["f"] == "Pending"
+
+
+def test_bad_input_never_reaches_portal(tmp_path):
+    call, portal = make(tmp_path)
+    call("GET", "/api/states")
+    n = len(portal.calls)
+    for body in ({"state": "15", "bench": "1", "party": "x", "year": "2024", "captcha": "a"},
+                 {"state": "15; rm", "bench": "1", "party": "Some Name", "year": "2024", "captcha": "a"},
+                 {"state": "15", "bench": "1", "party": "Some Name", "year": "24", "captcha": "a"}):
+        assert call("POST", "/api/search", body)[0] == 400
+    assert call("POST", "/api/case", {"cnr": "UKHC010000012024", "ref": {"state_code": "x"}})[0] == 400
+    assert call("POST", "/api/watch", {"cnr": "bad"})[0] == 400
+    assert len(portal.calls) == n
+
+
+def test_session_needed_first(tmp_path):
+    call, _ = make(tmp_path)
+    assert call("GET", "/api/captcha")[0] == 400
+
+
+def test_requests_from_other_sites_are_refused(tmp_path):
+    call, portal = make(tmp_path)
+    assert call("GET", "/api/states", headers={"Host": "127.0.0.1:8765"})[0] == 403  # no custom header
+    assert call("GET", "/api/states", headers={"X-CaseWatch": "1", "Host": "evil.example:8765"})[0] == 403  # rebinding
+    assert portal.calls == []
+
+
+def test_portal_errors_map_to_502(tmp_path):
+    call, portal = make(tmp_path)
+    call("GET", "/api/states")
+    portal.search = b"<span>Invalid Captcha</span>"
+    code, body = call("POST", "/api/search", {"state": "15", "bench": "1", "party": "Some Name", "year": "2024", "captcha": "zz"})
+    assert code == 502 and "Invalid Captcha" in body["error"]
+
+
+def test_page_and_unknown_route(tmp_path):
+    call, _ = make(tmp_path)
+    code, ctype, page = dispatch(None, "GET", "/", {}, b"")
+    assert code == 200 and b"Which court is the case in?" in page
+    assert call("GET", "/api/nope")[0] == 404

@@ -90,6 +90,17 @@ class ECourtsHC(PortalAdapter):
             raw = self.call("history", fixture_key=cnr)
         return self.parse_history(raw)
 
+    def states(self) -> dict:
+        """Open a session (landing page) and return its High Court list {state_code: name}."""
+        return self.parse_states(self.call("landing"))
+
+    @staticmethod
+    def parse_states(raw: bytes) -> dict:
+        sel = BeautifulSoup(raw, "html.parser").find(id="sess_state_code")
+        if sel is None:
+            raise PortalError("ecourts_hc: no High Court list on the landing page")
+        return {o["value"]: clean(o.get_text()) for o in sel.find_all("option") if o.get("value") not in (None, "", "0")}
+
     @staticmethod
     def parse_benches(raw: bytes) -> dict:
         """'0~Select Bench#1~High Court of Uttarakhand#' -> {'1': 'High Court of Uttarakhand'}"""
