@@ -66,6 +66,32 @@ python -m casewatch hc-live --state 15 --party "Name" --year 2024 --save-raw cap
 ```
 ```
 
+## Automatic updates on your own computer
+No AWS needed. The watchlist is a JSON file (`~/.casewatch/watchlist.json`, or set `CASEWATCH_WATCHLIST`). It holds case details with names, so it lives outside the repo.
+
+```
+python -m casewatch hc-live --state 15 --party "Name" --year 2024   # pick a case, answer y to watch it
+python -m casewatch watch add UKHC010000012024 --ref '{"state_code":"15","court_code":"1","court_complex_code":"1","case_no":"202200000012024"}'
+python -m casewatch watch list
+python -m casewatch check --hc-polling              # check once: alerts on new orders, hearings, IAs, stage
+python -m casewatch check --hc-polling --every 360  # keep running, every 6 hours (minimum 60)
+```
+
+Each check sends a message when a case changes, and a reminder the day before a hearing (`--remind-days N`), once per hearing date. The first check of a case only records it.
+
+Messages go to Telegram when both variables are set, and print in the terminal either way. Create a bot with @BotFather and get your chat id from @userinfobot:
+```
+setx CASEWATCH_TELEGRAM_TOKEN "123:abc"
+setx CASEWATCH_TELEGRAM_CHAT "your chat id"
+```
+
+To run it every morning without a terminal open (Windows Task Scheduler):
+```
+schtasks /create /tn CaseWatch /sc daily /st 08:00 /tr "cmd /c cd /d C:\path\to\casewatch && python -m casewatch check --hc-polling >> casewatch.log 2>&1"
+```
+
+`--hc-polling` is your decision: the High Court details request needs no captcha, so checking it automatically goes around the captcha the portal puts on its search. It reads one public page per case per run. Without the flag, High Court cases are skipped.
+
 ## Deploy
 ```
 aws secretsmanager create-secret --name casewatch/telegram --secret-string '{"bot_token":"...","chat_id":"..."}'
@@ -75,6 +101,7 @@ Then call the routes above with the `x-api-key` header.
 
 ## Limits (known, on purpose)
 - Captcha: only `ManualSolver` for now (from the CLI). Live lookups from Lambda stop with "no captcha solver".
+- Lambda reminders: set `REMIND_DAYS` (default 1) on the checker function.
 - The checker pauses `PACE_S` seconds between cases. Past ~50 cases, split the work through SQS to stay inside the Lambda timeout.
 - The API uses an API key and a usage plan. A truly private API needs a VPC endpoint.
 

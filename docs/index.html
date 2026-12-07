@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CaseWatch</title>
+<meta name="description" content="CaseWatch reads Indian court case status from eCourts and alerts you when a watched case changes.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE  occasion: a project's website, plain and exact like a court registry
+   IDEA   the buff case file tied with red tape that every Indian court still runs on
+   PICTURE a manila case file, red tape across it, with the live alert card clipped on top
+   COLOUR white ground, black ink, red tape #b3261e, manila #e8d29c fields; night is the record room
+   TYPE   Source Serif 4 600 titles + Inter text
+   LAYOUT laptop: title and actions left third, case file picture two thirds; phone: title, picture, actions */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121110);--ink:light-dark(#141210,#f1ece2);--soft:light-dark(#5b554c,#b9b1a3);--rule:light-dark(#e4ded3,#2e2a25);--tape:light-dark(#b3261e,#e0574d);--manila:light-dark(#e8d29c,#3a3222);--manila2:light-dark(#d9bf80,#2c261a);--paper:light-dark(#fffdf8,#1b1915);--band:light-dark(#f6efdf,#1a1814);--ok:light-dark(#1d6b3a,#6cc58e);--warn:light-dark(#8a5a00,#e3b45a)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+a{color:inherit}
+h1,h2,h3{font-family:"Source Serif 4",Georgia,serif;font-weight:600;letter-spacing:-.02em;line-height:1.05;margin:0;text-wrap:balance}
+h1{font-size:clamp(34px,4.6vw,52px)}
+h2{font-size:clamp(26px,3vw,36px);margin-bottom:12px}
+h3{font-size:20px;margin-bottom:6px}
+p{margin:0 0 12px;max-width:62ch}
+.band{padding-block:clamp(28px,4vw,64px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+nav{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(6px);border-bottom:1px solid var(--rule)}
+nav .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:6px 22px;padding:12px max(5vw,16px)}
+.brand{font-family:"Source Serif 4",Georgia,serif;font-weight:700;font-size:21px;text-decoration:none;display:flex;align-items:center;gap:8px;margin-right:auto}
+.brand i{display:inline-block;width:14px;height:18px;background:var(--manila);border:1.5px solid var(--ink);border-radius:2px;position:relative}
+.brand i::after{content:"";position:absolute;left:-3px;right:-3px;top:7px;height:3px;background:var(--tape)}
+nav a:not(.brand){text-decoration:none;color:var(--soft);font-size:15px;padding:10px 0}
+nav a:not(.brand):hover{color:var(--ink)}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.55fr);gap:clamp(24px,4vw,56px);align-items:center}
+.lede{font-size:18px;color:var(--soft);margin-top:16px}
+.acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
+.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:6px;font-weight:600;text-decoration:none;border:1.5px solid var(--ink)}
+.btn.main{background:var(--ink);color:var(--bg)}
+.btn:hover{background:var(--tape);border-color:var(--tape);color:#fff}
+.btn:focus-visible,button:focus-visible{outline:3px solid var(--tape);outline-offset:2px}
+.facts{display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:22px;font-size:14px;color:var(--soft)}
+.facts b{color:var(--ink);font-variant-numeric:tabular-nums}
+.fig{position:relative;min-height:440px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.alert{position:absolute;right:4%;top:9%;width:min(330px,62%);background:var(--paper);border:1px solid var(--rule);border-radius:12px;box-shadow:0 10px 24px rgba(0,0,0,.14);padding:14px 16px;font-size:14px;animation:drop .7s ease-out both .2s}
+.alert .who{display:flex;align-items:center;gap:8px;font-weight:600;margin-bottom:6px}
+.alert .who i{width:26px;height:26px;border-radius:50%;background:var(--tape);display:inline-block}
+.alert .who span{color:var(--soft);font-weight:400;margin-left:auto;font-size:13px}
+.alert ul{margin:6px 0 0;padding-left:18px}
+.alert li{margin:2px 0}
+.sheet{position:absolute;left:7%;bottom:8%;width:min(360px,66%);background:var(--paper);border:1px solid var(--rule);border-radius:4px;padding:14px 16px;font-size:14px;box-shadow:0 6px 16px rgba(0,0,0,.1)}
+.sheet h3{font-size:17px}
+.sheet dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 12px;margin:8px 0 0}
+.sheet dt{color:var(--soft)}
+.sheet dd{margin:0;font-weight:500}
+.note{font-size:13px;color:var(--soft);margin-top:10px}
+@keyframes drop{from{transform:translateY(-14px);opacity:0}to{transform:none;opacity:1}}
+@media(prefers-reduced-motion:reduce){.alert{animation:none}}
+.manila{background:var(--band);border-block:1px solid var(--rule)}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(18px,3vw,36px);margin-top:22px}
+.grid3 p{font-size:15.5px}
+.ico{width:44px;height:44px;margin-bottom:10px}
+.route{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin-top:26px;position:relative}
+.route::before{content:"";position:absolute;left:10%;right:10%;top:21px;height:4px;background:var(--tape);border-radius:2px}
+.stop{position:relative;padding:0 10px;text-align:left}
+.stop .dot{width:46px;height:46px;border-radius:50%;background:var(--bg);border:4px solid var(--tape);display:grid;place-items:center;font-weight:700;font-family:"Source Serif 4",Georgia,serif;font-size:18px;margin-bottom:12px;position:relative}
+.stop h3{font-size:18px}
+.stop p{font-size:15px;color:var(--soft)}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,4vw,56px);align-items:start}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-weight:600;font-size:14px;color:var(--soft)}
+td code{white-space:nowrap}
+code{font:14px/1.4 ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+.pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:13px;font-weight:600;white-space:nowrap;border:1.5px solid currentColor}
+.v{color:var(--ok)}.c{color:var(--warn)}.p{color:var(--soft)}
+.code{position:relative;background:var(--paper);border:1px solid var(--rule);border-radius:8px;margin-top:14px}
+.code pre{margin:0;padding:16px;overflow-x:auto;font:14px/1.6 ui-monospace,Consolas,monospace}
+.copy{position:absolute;top:8px;right:8px;min-height:36px;padding:0 12px;border-radius:6px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);font:600 13px Inter,sans-serif;cursor:pointer}
+.won{list-style:none;padding:0;margin:14px 0 0;display:grid;gap:12px}
+.won li{padding-left:26px;position:relative}
+.won li::before{content:"";position:absolute;left:0;top:9px;width:14px;height:4px;background:var(--tape);border-radius:2px}
+.cta{background:var(--ink);color:var(--bg)}
+.cta .wrap{display:flex;flex-wrap:wrap;gap:20px;align-items:center;justify-content:space-between}
+.cta .btn{border-color:var(--bg);color:var(--bg)}
+.cta .btn.main{background:var(--bg);color:var(--ink)}
+footer{font-size:14px;color:var(--soft)}
+footer .wrap{display:flex;flex-wrap:wrap;gap:8px 28px;justify-content:space-between}
+@media(max-width:900px){.hero{grid-template-columns:minmax(0,1fr)}.grid3{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.split{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:700px){.route{grid-template-columns:minmax(0,1fr);gap:18px}.route::before{left:21px;right:auto;top:10px;bottom:10px;width:4px;height:auto}.stop{display:grid;grid-template-columns:46px minmax(0,1fr);gap:0 14px;padding:0}.stop .dot{margin:0;grid-row:span 2}}
+@media(max-width:600px){.grid3{grid-template-columns:minmax(0,1fr)}.fig{min-height:520px}.alert{left:4%;right:4%;width:auto;top:4%}.sheet{left:4%;right:4%;width:auto;bottom:4%}nav .wrap a:not(.brand){font-size:14px}table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0}.stack td::before{content:attr(data-l);color:var(--soft)}}
+</style>
+</head>
+<body>
+
+<nav aria-label="Main">
+  <div class="wrap">
+    <a class="brand" href="#top"><i aria-hidden="true"></i>CaseWatch</a>
+    <a href="#what">What it does</a>
+    <a href="#how">How it works</a>
+    <a href="#status">Portal status</a>
+    <a href="#api">API</a>
+    <a href="#start">Run it</a>
+  </div>
+</nav>
+
+<header class="band" id="top">
+  <div class="wrap hero">
+    <div>
+      <h1>Know the day your court case moves</h1>
+      <p class="lede">CaseWatch reads case status from India's eCourts portals and sends you a message when a watched case gets a new order, hearing date or stage.</p>
+      <div class="acts">
+        <a class="btn main" href="#start">Run it locally</a>
+        <a class="btn" href="#status">See what works today</a>
+      </div>
+      <div class="facts">
+        <span><b>5 of 5</b> High Court requests verified live</span>
+        <span><b>54</b> offline tests</span>
+        <span>Read-only, always</span>
+      </div>
+    </div>
+
+    <div class="fig" role="img" aria-label="A manila court case file tied with red tape, with a CaseWatch alert about a new order clipped on top">
+      <svg id="file" aria-hidden="true"></svg>
+      <div class="alert" aria-hidden="true">
+        <div class="who"><i></i>CaseWatch <span>08:00</span></div>
+        <div>Case UKHC010000012024 changed</div>
+        <ul>
+          <li>New order: 6, WPMS/1/2024, 05-01-2027</li>
+          <li>IA update: IA/2/2024, Disposed</li>
+          <li>Stage: Orders on applications → Admission</li>
+        </ul>
+      </div>
+      <div class="sheet" aria-hidden="true">
+        <h3>WPMS /1/2024</h3>
+        <dl>
+          <dt>Court</dt><dd>High Court of Uttarakhand</dd>
+          <dt>Stage</dt><dd>Orders on applications</dd>
+          <dt>Bench</dt><dd>Single Bench</dd>
+          <dt>Record</dt><dd>10 hearings · 5 orders · 3 IAs</dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+  <p class="wrap note">The case card shows the redacted test fixture; the alert is a sample of the message format.</p>
+</header>
+
+<section class="band manila" id="what">
+  <div class="wrap">
+    <h2>One case number in, the whole court record out</h2>
+    <p>Most Indian court portals have no public API. CaseWatch talks to them the way their own pages do, then turns the result into clean JSON, alerts and calendar dates.</p>
+    <div class="grid3">
+      <div>
+        <svg class="ico" viewBox="0 0 44 44" aria-hidden="true"><rect x="7" y="5" width="30" height="34" rx="3" fill="var(--manila)" stroke="var(--ink)" stroke-width="2"/><path d="M13 15h18M13 21h18M13 27h11" stroke="var(--ink)" stroke-width="2"/><rect x="3" y="18" width="38" height="4" fill="var(--tape)"/></svg>
+        <h3>Full case details</h3>
+        <p>Filing and registration numbers, stage, judge, bench, parties and advocates, acts, interim applications, every hearing and every order with its PDF link.</p>
+      </div>
+      <div>
+        <svg class="ico" viewBox="0 0 44 44" aria-hidden="true"><rect x="5" y="8" width="34" height="26" rx="6" fill="var(--paper)" stroke="var(--ink)" stroke-width="2"/><path d="M13 34l-4 6 10-6" fill="var(--paper)" stroke="var(--ink)" stroke-width="2"/><circle cx="31" cy="11" r="6" fill="var(--tape)"/><path d="M11 18h20M11 24h14" stroke="var(--ink)" stroke-width="2"/></svg>
+        <h3>Alerts that say what changed</h3>
+        <p>A scheduled check compares each watched case with its last copy and sends a Telegram message naming the new order, the decided application or the new stage, plus a reminder the day before a hearing.</p>
+      </div>
+      <div>
+        <svg class="ico" viewBox="0 0 44 44" aria-hidden="true"><rect x="5" y="8" width="34" height="31" rx="4" fill="var(--paper)" stroke="var(--ink)" stroke-width="2"/><rect x="5" y="8" width="34" height="8" fill="var(--tape)"/><path d="M13 4v8M31 4v8" stroke="var(--ink)" stroke-width="2.4" stroke-linecap="round"/><rect x="12" y="22" width="6" height="5" fill="var(--manila2)"/><rect x="21" y="22" width="6" height="5" fill="var(--ink)"/><rect x="12" y="30" width="6" height="5" fill="var(--manila2)"/></svg>
+        <h3>Court dates in your calendar</h3>
+        <p>Every hearing date becomes an all-day event in an .ics file for Google, Outlook or your phone. Party names stay out, because calendars get shared.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="how">
+  <div class="wrap">
+    <h2>From a government portal to your phone</h2>
+    <p>Each portal gets an adapter. Every request it makes is copied from what the portal's own JavaScript sends, and is marked by how far it has been proven.</p>
+    <div class="route" id="route"></div>
+  </div>
+</section>
+
+<section class="band manila" id="status">
+  <div class="wrap split">
+    <div>
+      <h2>What works today, stated plainly</h2>
+      <p>CaseWatch never guesses a response it hasn't seen. Every portal request carries one of three labels, and the code obeys them.</p>
+      <p><span class="pill v">verified</span> replayed live from Python. Live mode may use it.</p>
+      <p><span class="pill c">captured</span> real reply saved, not yet replayed. Test mode only.</p>
+      <p><span class="pill p">pending</span> not seen yet. Every call returns HTTP 501.</p>
+    </div>
+    <div class="scroll">
+      <table class="stack">
+        <thead><tr><th>Portal</th><th>Request</th><th>Status</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="api">
+  <div class="wrap split">
+    <div>
+      <h2>A small API on AWS Lambda</h2>
+      <p>API Gateway with an API key and a throttle, DynamoDB for the watchlist, Secrets Manager for the bot token, and a scheduled check at 08:00 IST.</p>
+      <h3 style="margin-top:22px">What it won't do</h3>
+      <ul class="won">
+        <li>Solve captchas. A person types them; the tool only shows the image.</li>
+        <li>Log in, file or submit anything. Public case status only.</li>
+        <li>Poll High Court details unless you switch it on with <code>--hc-polling</code>. That request skips the search captcha, so it is your decision.</li>
+        <li>Invent a response. An unconfirmed request returns 501 instead of sample data.</li>
+      </ul>
+    </div>
+    <div class="scroll">
+      <table class="stack">
+        <thead><tr><th>Route</th><th>What it does</th></tr></thead>
+        <tbody id="api-rows"></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section class="band manila" id="start">
+  <div class="wrap split">
+    <div>
+      <h2>Run it in five minutes</h2>
+      <p>Python 3.12 or newer. The tests need no network and no AWS account. The live High Court lookup asks you to type the captcha, then offers to watch the case.</p>
+      <p><code>check</code> runs on your own computer with a JSON watchlist. Set <code>CASEWATCH_TELEGRAM_TOKEN</code> and <code>CASEWATCH_TELEGRAM_CHAT</code> to get updates on your phone, or use AWS for a server that never sleeps.</p>
+      <p>State 15 is Uttarakhand; use the code from the High Court's dropdown for others.</p>
+    </div>
+    <div>
+      <div class="code"><button class="copy" type="button" data-for="c1">Copy</button><pre id="c1">pip install -r requirements.txt pytest
+pytest -q
+python -m casewatch status
+python -m casewatch hc-live --state 15 --party "Name" --year 2024
+python -m casewatch watch list
+python -m casewatch check --hc-polling --every 360
+python -m casewatch calendar UKHC010000012024 -o hearings.ics</pre></div>
+      <div class="code"><button class="copy" type="button" data-for="c2">Copy</button><pre id="c2">sam build &amp;&amp; sam deploy --guided</pre></div>
+    </div>
+  </div>
+</section>
+
+<section class="band cta">
+  <div class="wrap">
+    <h2 style="margin:0">Track a case without refreshing a portal every morning</h2>
+    <div class="acts" style="margin:0">
+      <a class="btn main" href="#start">Get started</a>
+      <a class="btn" href="#status">Read the status table</a>
+    </div>
+  </div>
+</section>
+
+<footer class="band">
+  <div class="wrap">
+    <span>CaseWatch · Python, BeautifulSoup, AWS Lambda, DynamoDB</span>
+    <span>An independent project. Not affiliated with eCourts or the e-Committee, Supreme Court of India.</span>
+  </div>
+</footer>
+
+<script>
+{
+  const stops = [
+    ["Portal", "eCourts district and High Court pages, read the way their own JavaScript reads them."],
+    ["Adapter", "One per portal. Endpoints live in config, each verified, captured or pending."],
+    ["Parser", "Turns the portal's HTML into JSON, tested against raw replies saved from live runs."],
+    ["Lambda", "Serves the API and runs the 08:00 check against yesterday's saved copy."],
+    ["Alert", "A Telegram message naming what changed, plus an .ics calendar of court dates."]
+  ];
+  document.getElementById("route").innerHTML = stops.map((s, i) =>
+    `<div class="stop"><div class="dot">${i + 1}</div><h3>${s[0]}</h3><p>${s[1]}</p></div>`).join("");
+
+  const status = [
+    ["High Court", "Session and captcha image", "verified"],
+    ["High Court", "Bench list", "verified"],
+    ["High Court", "Party-name search", "verified"],
+    ["High Court", "Case details", "verified"],
+    ["District", "Session and captcha image", "verified"],
+    ["District", "First request token", "captured"],
+    ["District", "Search by CNR", "pending"]
+  ];
+  const cls = {verified: "v", captured: "c", pending: "p"};
+  document.getElementById("rows").innerHTML = status.map(r =>
+    `<tr><td data-l="Portal">${r[0]}</td><td data-l="Request">${r[1]}</td><td data-l="Status"><span class="pill ${cls[r[2]]}">${r[2]}</span></td></tr>`).join("");
+
+  const api = [
+    ["GET /case?cnr=…", "Case details as JSON"],
+    ["POST /watch", "Add a case to the daily check"],
+    ["GET /watch", "Watched cases and their stage"],
+    ["DELETE /watch?cnr=…", "Stop watching a case"],
+    ["GET /calendar", "Court dates as an .ics file"],
+    ["GET /status", "Each request's label, no network"]
+  ];
+  document.getElementById("api-rows").innerHTML = api.map(r =>
+    `<tr><td data-l="Route"><code>${r[0]}</code></td><td data-l="What it does">${r[1]}</td></tr>`).join("");
+
+  for (const b of document.querySelectorAll(".copy")) {
+    b.addEventListener("click", async () => {
+      const text = document.getElementById(b.dataset.for).textContent;
+      try { await navigator.clipboard.writeText(text); b.textContent = "Copied"; }
+      catch (e) { b.textContent = "Select and copy"; }
+      setTimeout(() => { b.textContent = "Copy"; }, 1800);
+    });
+  }
+
+  const s = document.getElementById("file");
+  const draw = () => {
+    const W = s.clientWidth, H = s.clientHeight;
+    if (!W || !H) return;
+    const fw = Math.min(W * 0.78, 560), fh = Math.min(H * 0.8, 400);
+    const x = (W - fw) / 2 - W * 0.04, y = (H - fh) / 2 + 10;
+    const lines = Array.from({length: 7}, (_, i) =>
+      `<rect x="${x + 34}" y="${y + 70 + i * 26}" width="${(fw - 90) * (i % 3 === 2 ? .55 : .85)}" height="6" rx="3" fill="var(--manila2)"/>`).join("");
+    s.innerHTML = `
+      <ellipse cx="${x + fw / 2}" cy="${y + fh + 14}" rx="${fw * .48}" ry="12" fill="var(--ink)" opacity=".08"/>
+      <path d="M${x} ${y + 26} q0 -10 10 -10 h${fw * .3} l14 -16 h${fw * .22} q8 0 8 8 v8 h${fw * .48 - 32} q10 0 10 10 v${fh - 16} q0 10 -10 10 h${-fw + 20} q-10 0 -10 -10z" fill="var(--manila2)"/>
+      <rect x="${x + 12}" y="${y + 26}" width="${fw - 24}" height="${fh - 30}" rx="4" fill="var(--paper)" transform="rotate(-2 ${x + fw / 2} ${y + fh / 2})"/>
+      <rect x="${x}" y="${y + 40}" width="${fw}" height="${fh - 40}" rx="10" fill="var(--manila)"/>
+      <rect x="${x}" y="${y + 40}" width="${fw}" height="8" rx="4" fill="#fff" opacity=".25"/>
+      ${lines}
+      <rect x="${x - 10}" y="${y + fh * .58}" width="${fw + 20}" height="14" fill="var(--tape)"/>
+      <rect x="${x - 10}" y="${y + fh * .58}" width="${fw + 20}" height="4" fill="#fff" opacity=".18"/>
+      <path d="M${x + fw * .5} ${y + fh * .58 + 7} c-30 -40 -60 -10 -36 10 c-24 20 6 50 36 10 c30 40 60 10 36 -10 c24 -20 -6 -50 -36 -10z" fill="none" stroke="var(--tape)" stroke-width="7" stroke-linejoin="round"/>
+      <circle cx="${x + fw * .5}" cy="${y + fh * .58 + 7}" r="9" fill="var(--tape)"/>`;
+  };
+  const ro = new ResizeObserver(draw);
+  ro.observe(s);
+}
+</script>
+</body>
+</html>

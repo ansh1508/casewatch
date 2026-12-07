@@ -1,10 +1,14 @@
 import argparse
 import json
+import os
 import re
+import time
 import webbrowser
 from pathlib import Path
 
-from . import har
+from . import alerts, har, secretstore
+from .handlers import api, checker
+from .store import FileStore
 from .ics import to_ics
 from .adapters.base import NotCaptured, PortalError, portal_status
 from .adapters import for_cnr
@@ -35,6 +39,22 @@ def main():
     hl.add_argument("--bench", help="bench code; asked for if the court has several")
     hl.add_argument("--save-raw", metavar="DIR", help="save the raw replies here (they contain names: redact before committing)")
 
+    w = sub.add_parser("watch", help="local watchlist (a JSON file, see CASEWATCH_WATCHLIST)")
+    wsub = w.add_subparsers(dest="action", required=True)
+    wa = wsub.add_parser("add", help="watch a case")
+    wa.add_argument("cnr")
+    wa.add_argument("--ref", help="High Court cases: the ref JSON that hc-live prints")
+    wsub.add_parser("list", help="watched cases with stage and next hearing")
+    wr = wsub.add_parser("remove", help="stop watching a case")
+    wr.add_argument("cnr")
+
+    ck = sub.add_parser("check", help="check every watched case now and send updates (Telegram if configured)")
+    ck.add_argument("--mode", choices=["sandbox", "live"], default="live")
+    ck.add_argument("--every", type=int, metavar="MINUTES", help="keep running, checking every MINUTES (at least 60)")
+    ck.add_argument("--hc-polling", action="store_true",
+                    help="include High Court cases (their details request skips the search captcha, see docs/HAR_NOTES.md)")
+    ck.add_argument("--remind-days", type=int, default=1, help="remind this many days before a hearing (default 1)")
+
     hr = sub.add_parser("har", help="inspect a HAR capture")
     hr.add_argument("file")
     hr.add_argument("--filter", default="", help="only URLs containing this")
@@ -56,6 +76,10 @@ def main():
         print(f"wrote {a.out} ({len(cases)} case(s))")
     elif a.cmd == "hc-live":
         hc_live(a)
+    elif a.cmd == "watch":
+        watch(a)
+    elif a.cmd == "check":
+        check(a)
     elif a.cmd == "lookup":
         try:
             adapter = for_cnr(a.cnr.upper(), mode=a.mode)
@@ -75,6 +99,60 @@ def main():
             for row in har.summarize(h, a.filter):
                 print(json.dumps(row))
 
+
+
+def watch(a):
+    store = FileStore()
+    if a.action == "list":
+        items = store.all()
+        for i in items:
+            st = i.get("last_state") or {}
+            print(f"{i['cnr']}  stage: {st.get('case_stage') or '-'}  next hearing: {st.get('next_hearing_date') or '-'}"
+                  f"  checked: {(i.get('checked_at') or 'never')[:16]}")
+        print(f"{len(items)} case(s) in {store.path}")
+        return
+    cnr = a.cnr.strip().upper()
+    if not api.CNR.match(cnr):
+        raise SystemExit("CNR must be 4 letters and 12 digits")
+    if a.action == "remove":
+        print(f"stopped watching {cnr}" if store.remove(cnr) else f"{cnr} was not watched")
+        return
+    try:
+        ref = json.loads(a.ref) if a.ref else None
+    except ValueError:
+        raise SystemExit("--ref is not valid JSON")
+    if ref is not None and not api.valid_ref(ref):
+        raise SystemExit(f"--ref needs digit strings for {sorted(api.REF_KEYS)}")
+    if cnr[2:4] == "HC" and not ref:
+        raise SystemExit("High Court cases need --ref (hc-live prints it, or offers to watch the case for you)")
+    store.add(cnr, ref)
+    print(f"watching {cnr} ({store.path})")
+
+
+def local_notify(text):
+    print(text, end="\n\n", flush=True)
+    token, chat = os.environ.get("CASEWATCH_TELEGRAM_TOKEN"), os.environ.get("CASEWATCH_TELEGRAM_CHAT")
+    if token and chat:
+        secretstore.register({"bot_token": token})
+        alerts.send_telegram(text, {"bot_token": token, "chat_id": chat})
+
+
+def check(a):
+    if a.every is not None and a.every < 60:
+        raise SystemExit("--every must be at least 60 minutes: court records change a few times a day at most")
+    os.environ["CASEWATCH_MODE"] = a.mode
+    if a.hc_polling:
+        os.environ["HC_POLLING"] = "on"
+    if not (os.environ.get("CASEWATCH_TELEGRAM_TOKEN") and os.environ.get("CASEWATCH_TELEGRAM_CHAT")):
+        print("Telegram not set (CASEWATCH_TELEGRAM_TOKEN / CASEWATCH_TELEGRAM_CHAT): updates print here only.")
+    while True:
+        counts = checker.handler({}, None, store=FileStore(), notify=local_notify, remind_days=a.remind_days)
+        print(time.strftime("%Y-%m-%d %H:%M"), counts, flush=True)
+        if counts["skipped"]:
+            print("High Court cases were skipped: add --hc-polling to include them.")
+        if not a.every:
+            return
+        time.sleep(a.every * 60)
 
 
 def ask(prompt):
@@ -113,7 +191,11 @@ def hc_live(a):
             raise SystemExit("not a number from the list")
         row = rows[int(pick) - 1]
         print(json.dumps(hc.lookup_case(row["cnr"], ref=row["ref"]), indent=2, ensure_ascii=False))
-        print("\nTo watch it: POST /watch " + json.dumps({"cnr": row["cnr"], "ref": row["ref"]}))
+        if ask("watch this case for updates? [y/N]: ").lower() == "y":
+            FileStore().add(row["cnr"], row["ref"])
+            print(f"watching {row['cnr']}. Updates: python -m casewatch check --hc-polling")
+        else:
+            print(f"\nTo watch it later: python -m casewatch watch add {row['cnr']} --ref '{json.dumps(row['ref'])}'")
     except (NotCaptured, PortalError) as e:
         raise SystemExit(f"{type(e).__name__}: {e}")
     finally:
