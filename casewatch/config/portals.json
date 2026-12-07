@@ -57,8 +57,14 @@
       "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
     },
     "endpoints": {
+      "landing": {
+        "status": "verified",
+        "method": "GET",
+        "url": "https://hcservices.ecourts.gov.in/hcservices/main.php",
+        "note": "Replayed live from Python 2026-12-07 via `hc-live` (captcha typed by a person); raw reply saved as fixture. Seen in the browser network log 2026-12-07 (200). Starts the session."
+      },
       "benches": {
-        "status": "captured",
+        "status": "verified",
         "method": "POST",
         "url": "https://hcservices.ecourts.gov.in/hcservices/cases_qry/index_qry.php",
         "form": {
@@ -66,32 +72,40 @@
           "state_code": "{state_code}",
           "appFlag": "web"
         },
-        "note": "From fillCourtBench() in main.php. Browser reply 2026-12-07 for state 15: '0~Select Bench#1~High Court of Uttarakhand#' (fixture). Not replayed from Python."
+        "note": "Replayed live from Python 2026-12-07 via `hc-live` (captcha typed by a person); raw reply saved as fixture. From fillCourtBench() in main.php. Browser reply 2026-12-07 for state 15: '0~Select Bench#1~High Court of Uttarakhand#' (fixture). Not replayed from Python.",
+        "headers": {
+          "X-Requested-With": "XMLHttpRequest",
+          "Referer": "https://hcservices.ecourts.gov.in/hcservices/main.php"
+        }
       },
       "captcha": {
-        "status": "pending_capture",
+        "status": "verified",
         "method": "GET",
         "url": "https://hcservices.ecourts.gov.in/hcservices/securimage/securimage_show.php",
-        "note": "Seen in the browser network log; not replayed from Python."
+        "note": "Replayed live from Python 2026-12-07 via `hc-live` (captcha typed by a person); raw reply saved as fixture. Seen in the browser network log 2026-12-07 (200, image). Tied to the session cookie."
       },
       "search": {
-        "status": "captured",
+        "status": "verified",
         "method": "POST",
         "url": "https://hcservices.ecourts.gov.in/hcservices/cases_qry/index_qry.php?action_code=showRecords",
         "form": {
-          "court_code": "{court_code}",
+          "court_code": "{bench}",
           "state_code": "{state_code}",
-          "court_complex_code": "{court_complex_code}",
+          "court_complex_code": "{bench}",
           "caseStatusSearchType": "CSpartyName",
           "captcha": "{captcha}",
           "f": "{status}",
           "petres_name": "{party}",
           "rgyear": "{year}"
         },
-        "note": "Form fields from the example in a funShowRecords() comment, not from the actual request body. Party-name search reply captured 2026-12-07: {con: [JSON string of case records]} (fixture). Captcha required."
+        "note": "Replayed live from Python 2026-12-07 via `hc-live` (captcha typed by a person); raw reply saved as fixture. Body built exactly as funShowRecords() builds it for CSpartyName (court_code = bench value, court_complex_code = bench.split('@')[0], f = Pending|Disposed|Both). Reply captured 2026-12-07: {con: [JSON string of cases], court_code: [...] per chunk (read by the page as data_listT.court_code[m]; cut off in our capture)}.",
+        "headers": {
+          "X-Requested-With": "XMLHttpRequest",
+          "Referer": "https://hcservices.ecourts.gov.in/hcservices/main.php"
+        }
       },
       "history": {
-        "status": "captured",
+        "status": "verified",
         "method": "POST",
         "url": "https://hcservices.ecourts.gov.in/hcservices/cases_qry/o_civil_case_history.php",
         "form": {
@@ -102,7 +116,11 @@
           "cino": "{cnr}",
           "appFlag": ""
         },
-        "note": "From viewHistory() in main.php. Sends NO captcha: its inputs come from a captcha-gated search. Reply captured 2026-12-07 as HTML (fixture). Not replayed from Python: see docs/HAR_NOTES.md on whether polling it is acceptable."
+        "note": "Replayed live from Python 2026-12-07 via `hc-live` (captcha typed by a person); raw reply saved as fixture. From viewHistory() in main.php. Sends NO captcha: its inputs come from a captcha-gated search. Reply captured 2026-12-07 as HTML (fixture). Not replayed from Python: see docs/HAR_NOTES.md on whether polling it is acceptable.",
+        "headers": {
+          "X-Requested-With": "XMLHttpRequest",
+          "Referer": "https://hcservices.ecourts.gov.in/hcservices/main.php"
+        }
       }
     }
   }

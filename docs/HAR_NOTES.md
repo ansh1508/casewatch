@@ -61,3 +61,9 @@ Step 4 sends **no captcha**. Everything it needs (`case_no`, `court_code`, ...) 
 - Step 3's exact request body: the field list comes from a code comment, not from the request itself (the network log here shows URLs and replies, not request bodies). Export a HAR to confirm it.
 - The "CNR Number" search on this portal isn't captured yet.
 
+### Live run from Python, 2026-12-07 (`hc-live`, captcha typed by a person)
+All five steps worked from Python. What the live replies showed that the browser didn't:
+- `fillHCBench` starts with a **UTF-8 BOM**. Decode it with `utf-8-sig`.
+- The search reply's top-level keys are `con, totRecords, cntEst2, courtNameArr, court_code, totEstCnt, normalVArr, hide_partyname_estArr, Error`. `court_code` is a list with one entry per `con` chunk (the page reads `court_code[m]`), and the details request needs it.
+- The details HTML **never closes the hearings table**, so an HTML parser nests the Orders table inside it. The browser's DOM hides this, so only a raw reply shows it.
+

@@ -180,7 +180,7 @@ def test_checker_baseline_change_and_failures():
 
     sent = []
     counts = checker.handler({}, None, adapter=A(), store=store, notify=sent.append, pace_s=0)
-    assert counts == {"checked": 3, "changed": 1, "failed": 1}
+    assert counts == {"checked": 3, "changed": 1, "failed": 1, "skipped": 0}
     assert sent == ["Case B changed\nnext: 1 Jan -> 9 Feb"]
     assert store.items["A"]["last_state"] == {"next": "5 Jan"}
     assert store.items["B"]["last_state"] == {"next": "9 Feb"}

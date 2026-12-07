@@ -1,9 +1,17 @@
-"""API Gateway (REST, proxy integration) handler: GET /case?cnr=..., POST /watch {"cnr": ...}."""
+"""API Gateway (REST, proxy integration) handler.
+
+GET /case?cnr=...       live (or sandbox) lookup
+POST /watch {"cnr", "ref"?}   add to watchlist      GET /watch   list      DELETE /watch?cnr=...   remove
+GET /calendar           .ics of court dates from saved state (no portal calls)
+GET /status             which endpoints are verified / captured / pending, per portal
+"""
 import json
 import logging
+import os
 import re
 
-from casewatch.adapters.base import NotCaptured, PortalError
+from casewatch.adapters.base import NotCaptured, PortalError, portal_status
+from casewatch.ics import to_ics
 from casewatch.adapters import for_cnr
 from casewatch.secretstore import setup_logging
 from casewatch.store import DynamoStore
@@ -25,11 +33,38 @@ def respond(code, body):
     return {"statusCode": code, "headers": {"Content-Type": "application/json"}, "body": json.dumps(body)}
 
 
+def query_cnr(event):
+    return ((event.get("queryStringParameters") or {}).get("cnr") or "").strip().upper()
+
+
 def handler(event, context, adapter=None, store=None):
     route = (event.get("httpMethod"), event.get("resource") or event.get("path"))
     try:
+        if route == ("GET", "/status"):
+            return respond(200, {"mode": os.environ.get("CASEWATCH_MODE", "sandbox"), "portals": portal_status()})
+
+        if route == ("GET", "/watch"):
+            return respond(200, {"watching": [{
+                "cnr": i["cnr"], "added_at": i.get("added_at"), "checked_at": i.get("checked_at"),
+                "case": (i.get("last_state") or {}).get("registration_number"),
+                "stage": (i.get("last_state") or {}).get("case_stage"),
+            } for i in (store or DynamoStore()).all()]})
+
+        if route == ("DELETE", "/watch"):
+            cnr = query_cnr(event)
+            if not CNR.match(cnr):
+                return respond(400, {"error": "cnr must be 4 letters + 12 digits"})
+            (store or DynamoStore()).remove(cnr)
+            return respond(200, {"removed": cnr})
+
+        if route == ("GET", "/calendar"):
+            cases = {i["cnr"]: i["last_state"] for i in (store or DynamoStore()).all() if i.get("last_state")}
+            return {"statusCode": 200, "body": to_ics(cases), "headers": {
+                "Content-Type": "text/calendar; charset=utf-8",
+                "Content-Disposition": "attachment; filename=casewatch.ics"}}
+
         if route == ("GET", "/case"):
-            cnr = ((event.get("queryStringParameters") or {}).get("cnr") or "").strip().upper()
+            cnr = query_cnr(event)
             if not CNR.match(cnr):
                 return respond(400, {"error": "cnr must be 4 letters + 12 digits"})
             return respond(200, (adapter or for_cnr(cnr)).lookup_case(cnr))

@@ -23,9 +23,19 @@ def snake(label):
     return re.sub(r"[^a-z0-9]+", "_", label.lower()).strip("_")
 
 
+def own_rows(table):
+    """<tr>s that belong to this table, not to one nested inside it.
+    The live reply never closes the hearings table, so the parser nests the Orders table inside it."""
+    return [tr for tr in table.find_all("tr") if tr.find_parent("table") is table] if table else []
+
+
+def row_cells(tr):
+    return [td for td in tr.find_all(["td", "th"]) if td.find_parent("tr") is tr]
+
+
 def rows(table, skip_header=True):
-    """Each <tr> as a list of cleaned cell texts."""
-    out = [[clean(td.get_text(" ")) for td in tr.find_all(["td", "th"])] for tr in table.find_all("tr")] if table else []
+    """Each own <tr> as a list of cleaned cell texts."""
+    out = [[clean(td.get_text(" ")) for td in row_cells(tr)] for tr in own_rows(table)]
     return out[1:] if skip_header else out
 
 
@@ -50,12 +60,31 @@ def parties(span):
 class ECourtsHC(PortalAdapter):
     portal = "ecourts_hc"
 
+    # --- live, human-in-the-loop flow (same session for every step, like the browser) ---
+    def start(self) -> bytes:
+        """Open a session and return the captcha image for a person to read."""
+        self.call("landing")
+        return self.call("captcha")
+
+    def benches(self, state_code) -> dict:
+        return self.parse_benches(self.call("benches", state_code=state_code))
+
+    def search_party(self, state_code, bench, party, year, captcha, status="Both") -> list:
+        rows = self.parse_search(self.call("search", state_code=state_code, bench=bench, party=party,
+                                           year=year, status=status, captcha=captcha))
+        for r in rows:  # everything history() needs, ready for POST /watch
+            r["ref"] = {"state_code": str(state_code), "court_code": r.pop("court_code"),
+                        "court_complex_code": str(bench), "case_no": r["case_no"]}
+        return rows
+
     def lookup_case(self, cnr, ref=None):
         """ref = {state_code, court_code, court_complex_code, case_no} from a captcha-gated search."""
         self.endpoint("history")  # 501 before anything else if unusable in this mode
         if self.mode == "live":
             if not ref:
                 raise PortalError("ecourts_hc: need the case ref from a search first")
+            if not ref.get("court_code"):
+                raise PortalError("ecourts_hc: search reply had no court_code for this case")
             raw = self.call("history", cnr=cnr, **ref)
         else:
             raw = self.call("history", fixture_key=cnr)
@@ -64,16 +93,23 @@ class ECourtsHC(PortalAdapter):
     @staticmethod
     def parse_benches(raw: bytes) -> dict:
         """'0~Select Bench#1~High Court of Uttarakhand#' -> {'1': 'High Court of Uttarakhand'}"""
-        pairs = (p.split("~", 1) for p in raw.decode("utf-8").split("#") if "~" in p)
-        return {code: name for code, name in pairs if code != "0"}
+        pairs = (p.split("~", 1) for p in raw.decode("utf-8-sig").split("#") if "~" in p)
+        # The live reply starts with a UTF-8 BOM (utf-8-sig drops it); strip() covers stray whitespace.
+        return {code.strip(): name.strip() for code, name in pairs if code.strip() not in ("", "0")}
 
     @staticmethod
     def parse_search(raw: bytes) -> list:
         try:
-            con = json.loads(raw)["con"]
-            records = [r for chunk in con for r in json.loads(chunk)]
-        except (ValueError, KeyError, TypeError):
-            raise PortalError("ecourts_hc search: reply is not the captured {con: [...]} shape") from None
+            data = json.loads(raw)
+            codes = data.get("court_code") or []  # page reads court_code[m] for chunk m
+            records = [(r, str(codes[m]) if m < len(codes) else None)
+                       for m, chunk in enumerate(data["con"]) for r in json.loads(chunk)]
+            if data.get("Error"):
+                raise PortalError(f"ecourts_hc search: portal said: {clean(re.sub(r'<[^>]+>', ' ', str(data['Error'])))}")
+        except (ValueError, KeyError, TypeError, AttributeError):
+            # Show the portal's own words (wrong captcha, no records...) so a person can tell what happened.
+            text = " ".join(re.sub(r"<[^>]+>", " ", raw.decode("utf-8", "replace")).split())[:160]
+            raise PortalError(f"ecourts_hc search: unexpected reply: {text or 'empty'}") from None
         return [{
             "cnr": r["cino"],
             "case_no": r["case_no"],  # opaque id that history() needs
@@ -82,7 +118,8 @@ class ECourtsHC(PortalAdapter):
             "respondent": clean(r.get("res_name")),
             "extra_party": clean(r.get("extra_party")),
             "decided_on": r.get("date_of_decision"),
-        } for r in records]
+            "court_code": court_code,  # None if the reply had no court_code list
+        } for r, court_code in records]
 
     @staticmethod
     def parse_history(raw) -> dict:
@@ -108,8 +145,8 @@ class ECourtsHC(PortalAdapter):
         case["acts"] = [{"act": a, "section": s} for a, s in rows(soup.select_one("table.Acts_table"))]
 
         case["ia"] = []
-        for tr in soup.select("table.IAheading tr")[1:]:
-            td = tr.find_all("td")
+        for tr in own_rows(soup.select_one("table.IAheading"))[1:]:
+            td = row_cells(tr)
             first = [clean(x) for x in td[0].get_text("\n").split("\n") if clean(x)]
             case["ia"].append({
                 "number": first[0] if first else None,
@@ -120,11 +157,11 @@ class ECourtsHC(PortalAdapter):
 
         case["hearings"] = [
             {"cause_list": c[0], "judge": c[1], "business_date": c[2], "hearing_date": c[3], "purpose": c[4]}
-            for c in rows(soup.select_one("table.history_table"))
+            for c in rows(soup.select_one("table.history_table")) if len(c) == 5
         ]
         case["orders"] = []
-        for tr in soup.select("table.order_table tr")[1:]:
-            td = tr.find_all("td")
+        for tr in own_rows(soup.select_one("table.order_table"))[1:]:
+            td = row_cells(tr)
             link = tr.find("a", href=True)
             case["orders"].append({
                 "number": clean(td[0].get_text()), "case": clean(td[1].get_text()),

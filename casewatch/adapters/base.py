@@ -15,6 +15,12 @@ CONFIG = PKG / "config" / "portals.json"
 FIXTURES = PKG / "fixtures"
 
 
+def portal_status(config_path=CONFIG):
+    """{portal: {endpoint: status}} straight from config. Never touches a portal."""
+    cfg = json.loads(Path(config_path).read_text(encoding="utf-8"))
+    return {p: {n: e["status"] for n, e in c["endpoints"].items()} for p, c in cfg.items()}
+
+
 class NotCaptured(Exception):
     """Endpoint or response shape not confirmed from a real capture. Maps to HTTP 501."""
 
@@ -37,7 +43,7 @@ class Endpoint:
 class PortalAdapter:
     portal = ""
 
-    def __init__(self, mode=None, session=None, config_path=CONFIG, fixtures_dir=FIXTURES):
+    def __init__(self, mode=None, session=None, config_path=CONFIG, fixtures_dir=FIXTURES, allow_captured=False):
         self.mode = mode or os.environ.get("CASEWATCH_MODE", "sandbox")
         if self.mode not in ("sandbox", "live"):
             raise ValueError(f"mode must be sandbox or live, got {self.mode!r}")
@@ -47,12 +53,15 @@ class PortalAdapter:
         self.fixtures_dir = Path(fixtures_dir) / self.portal
         self.session = session or requests.Session()
         self.session.headers.update(cfg.get("headers", {}))
+        # Only the interactive CLI sets this, to replay captured requests once and promote them to verified.
+        self.allow_captured = allow_captured
+        self.raw = {}  # last reply per endpoint, for saving a capture
 
     def endpoint(self, name):
         """verified = replayed outside the browser; captured = real reply saved, request not replayed yet.
         Sandbox runs on either; live only on verified."""
         ep = self.endpoints.get(name)
-        allowed = ("verified",) if self.mode == "live" else ("verified", "captured")
+        allowed = ("verified",) if self.mode == "live" and not self.allow_captured else ("verified", "captured")
         if ep is None or ep.status not in allowed:
             status = ep.status if ep else "unknown"
             raise NotCaptured(f"{self.portal}.{name} is {status}, not usable in {self.mode} mode")
@@ -80,6 +89,7 @@ class PortalAdapter:
             raise PortalError(f"{self.portal}.{name}: {type(e).__name__}") from None
         if r.status_code != 200:
             raise PortalError(f"{self.portal}.{name}: HTTP {r.status_code}")
+        self.raw[name] = r.content
         return r.content
 
     def lookup_case(self, cnr: str) -> dict:

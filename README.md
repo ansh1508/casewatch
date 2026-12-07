@@ -12,15 +12,30 @@ Python on AWS Lambda + API Gateway, with DynamoDB and Secrets Manager.
 | eCourts | token `POST ?p=casestatus/getCaptcha` | captured | Browser reply saved; Python replay gets "Invalid Request" |
 | eCourts | captcha `GET securimage_show.php` | **verified** | Python replay: 200 `image/png` |
 | eCourts | search `POST ?p=cnr_status/searchByCNR/` | pending capture | Request from portal JS; the case HTML in the reply isn't captured yet |
-| High Court | benches `POST cases_qry/index_qry.php` (fillHCBench) | captured | Browser reply saved |
-| High Court | search `POST index_qry.php?action_code=showRecords` | captured | Party-name search reply saved (captcha solved by a person) |
-| High Court | **case details** `POST cases_qry/o_civil_case_history.php` | captured | Full reply saved; **`parse_history` reads every section** |
-| High Court | captcha `GET securimage/securimage_show.php` | pending capture | Seen in the network log only |
+| High Court | landing `GET main.php` | **verified** | Live from Python 2026-12-07 |
+| High Court | benches `POST cases_qry/index_qry.php` (fillHCBench) | **verified** | Live; reply starts with a UTF-8 BOM |
+| High Court | captcha `GET securimage/securimage_show.php` | **verified** | Live; a person typed it |
+| High Court | search `POST index_qry.php?action_code=showRecords` | **verified** | Live: 55 cases returned for a party-name search |
+| High Court | **case details** `POST cases_qry/o_civil_case_history.php` | **verified** | Live: full case read, 10 hearings, 5 orders, 3 IAs |
+
+**Live High Court reads work** (`python -m casewatch hc-live …`). The daily checker skips High Court cases unless `HC_POLLING=on`, because the details request needs no captcha and polling it would get around the captcha on searches. That's a policy decision, not a technical one (see docs/HAR_NOTES.md).
 
 **Statuses:** `verified` means replayed from Python outside the browser. `captured` means a real reply is saved as a fixture but the request hasn't been replayed yet. `pending_capture` means not seen yet. Sandbox mode runs on `verified` + `captured`; live mode runs only on `verified`.
 
 
 Anything not usable in the current mode returns **501**. The code never makes up a response. See [docs/HAR_NOTES.md](docs/HAR_NOTES.md) for how an endpoint becomes verified.
+
+## API
+| Route | What it does | Calls a portal? |
+|---|---|---|
+| `GET /case?cnr=…` | Case details as JSON (district or High Court, picked by CNR) | yes (or fixture in sandbox) |
+| `POST /watch {"cnr", "ref"?}` | Add to the daily watchlist. `ref` = High Court case ref from a search | no |
+| `GET /watch` | Watched cases with last-seen case number and stage | no |
+| `DELETE /watch?cnr=…` | Stop watching (idempotent) | no |
+| `GET /calendar` | `.ics` of every court date in the saved state, ready for Google/Outlook/phone calendars | no |
+| `GET /status` | Each portal endpoint's status: verified / captured / pending | no |
+
+The **daily alert** names what changed: `New order: 3, WPMS/1/2024, Hon'ble …, 05-01-2027`, `IA update: IA/2/2024 … Disposed`, `case_stage: X -> Y`. It's capped at 20 lines to stay under Telegram's message limit. Calendars leave out party names on purpose, because calendars get shared and synced.
 
 ## Architecture
 ```
@@ -42,6 +57,13 @@ pytest -q                                   # offline: no network, no AWS
 python -m casewatch har capture.har         # list the request sequence in a capture
 python -m casewatch lookup UKHC010000012024 # High Court: full case details from the real (redacted) fixture
 python -m casewatch lookup MHAU010012342020 # district: 501 until the search reply is captured
+python -m casewatch calendar UKHC010000012024 -o hearings.ics   # court dates -> calendar file
+python -m casewatch status                  # endpoint statuses, no network
+python -m casewatch hc-live --state 15 --party "Name" --year 2024 --save-raw captures/   # LIVE High Court read
+```
+
+`hc-live` is the one live path. It opens a session, saves the captcha image for **you** to type, then runs the party search, lets you pick a case, and reads its full details, all in one session exactly as the browser does. Endpoints still marked `captured` are tried only here, by explicit opt-in. Lambda and `/case` never use them. Once a run works, set those endpoints to `verified` in `casewatch/config/portals.json`.
+```
 ```
 
 ## Deploy
@@ -49,7 +71,7 @@ python -m casewatch lookup MHAU010012342020 # district: 501 until the search rep
 aws secretsmanager create-secret --name casewatch/telegram --secret-string '{"bot_token":"...","chat_id":"..."}'
 sam build && sam deploy --guided
 ```
-Then `GET /case?cnr=...` and `POST /watch {"cnr": "..."}`, with the `x-api-key` header.
+Then call the routes above with the `x-api-key` header.
 
 ## Limits (known, on purpose)
 - Captcha: only `ManualSolver` for now (from the CLI). Live lookups from Lambda stop with "no captcha solver".

@@ -39,6 +39,10 @@ Resources:
       Events:
         Case: { Type: Api, Properties: { RestApiId: !Ref Api, Path: /case, Method: get } }
         Watch: { Type: Api, Properties: { RestApiId: !Ref Api, Path: /watch, Method: post } }
+        WatchList: { Type: Api, Properties: { RestApiId: !Ref Api, Path: /watch, Method: get } }
+        Unwatch: { Type: Api, Properties: { RestApiId: !Ref Api, Path: /watch, Method: delete } }
+        Calendar: { Type: Api, Properties: { RestApiId: !Ref Api, Path: /calendar, Method: get } }
+        Status: { Type: Api, Properties: { RestApiId: !Ref Api, Path: /status, Method: get } }
     Metadata: { Dockerfile: Dockerfile, DockerContext: ., DockerTag: v1 }
 
   CheckerFunction:

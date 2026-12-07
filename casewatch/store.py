@@ -20,6 +20,9 @@ class DynamoStore:
             **({"ExpressionAttributeNames": {"#ref": "ref"}} if ref else {}),
         )
 
+    def remove(self, cnr):
+        self.table.delete_item(Key={"cnr": cnr})  # no-op if not watched
+
     def all(self):
         kwargs = {}
         while True:
