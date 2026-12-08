@@ -89,8 +89,20 @@ const view = document.getElementById("view");
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const dash = v => v == null || v === "" ? "–" : esc(v);
 
+// One portal session per tab. On the hosted site My cases lives only in this browser (localStorage).
+const SID = sessionStorage.getItem("casewatch.sid") || crypto.randomUUID();
+sessionStorage.setItem("casewatch.sid", SID);
+let HOSTED = false;
+const WHERE = () => HOSTED ? "in this browser" : "on this computer";
+const local = {
+  all: () => { try { return JSON.parse(localStorage.getItem("casewatch.mine")) || []; } catch (e) { return []; } },
+  put: list => localStorage.setItem("casewatch.mine", JSON.stringify(list)),
+  save: (cnr, ref, d) => local.put([...local.all().filter(m => m.cnr !== cnr), {cnr, ref, last_state: d, checked_at: new Date().toISOString()}]),
+  remove: cnr => local.put(local.all().filter(m => m.cnr !== cnr)),
+};
+
 async function api(path, opts = {}) {
-  const r = await fetch(path, {method: opts.method || "GET", headers: {"X-CaseWatch": "1", "Content-Type": "application/json"},
+  const r = await fetch(path, {method: opts.method || "GET", headers: {"X-CaseWatch": "1", "X-CaseWatch-Session": SID, "Content-Type": "application/json"},
                                body: opts.body ? JSON.stringify(opts.body) : undefined});
   if (path === "/api/captcha" && r.ok) return URL.createObjectURL(await r.blob());
   const data = await r.json().catch(() => ({error: "unexpected reply"}));
@@ -102,7 +114,7 @@ function go(v) { S.view = v; render(); scrollTo(0, 0); }
 document.querySelectorAll("[data-go]").forEach(b => b.onclick = () => { if (b.dataset.go === "mine") loadMine(); else { S.step = S.court ? Math.min(S.step, 3) : 1; go("find"); loadCaptcha(); } });
 
 async function loadMine() {
-  try { S.mine = await api("/api/cases"); } catch (e) { S.mine = []; }
+  try { S.mine = HOSTED ? local.all() : await api("/api/cases"); } catch (e) { S.mine = []; }
   document.getElementById("count").textContent = S.mine.length;
   if (S.view === "mine" || arguments.length === 0) go("mine");
 }
@@ -231,6 +243,7 @@ async function openCase(c) {
   msg("Reading the case from the portal…", "info");
   try {
     S.details = {cnr: c.cnr, ref: c.ref, data: await api("/api/case", {method: "POST", body: {cnr: c.cnr, ref: c.ref}}), saved: null};
+    if (HOSTED && local.all().some(m => m.cnr === c.cnr)) local.save(c.cnr, c.ref, S.details.data);  // keep the saved copy current
     S.from = "find"; S.tab = "summary"; await loadMine(true); go("details");
   } catch (e) { msg(e.message); }
 }
@@ -268,7 +281,7 @@ function renderDetails() {
     <div class="top"><div><h1>${esc(d.registration_number || cnr)}</h1>
       <div class="pills"><span class="pill">${esc(cnr)}</span>${d.case_stage ? `<span class="pill">${esc(d.case_stage)}</span>` : ""}
       <span class="pill ${d.next_hearing_date ? "red" : ""}">Next hearing: ${dash(d.next_hearing_date)}</span></div>
-      ${saved ? `<p class="hint">Saved copy, last checked ${esc(saved.slice(0, 16).replace("T", " "))} UTC. Run <code>python -m casewatch check --hc-polling</code> to refresh.</p>` : ""}</div>
+      ${saved ? `<p class="hint">Saved copy, last checked ${esc(saved.slice(0, 16).replace("T", " "))} UTC. ${HOSTED ? "Find it again to refresh it." : "Run <code>python -m casewatch check --hc-polling</code> to refresh."}</p>` : ""}</div>
       <div class="btns" style="margin:0">
         <button class="btn" id="back">${S.from === "mine" ? "My cases" : "Results"}</button>
         ${watched ? `<button class="btn" id="unw">Remove from My cases</button>` : `<button class="btn main" id="w">Add to My cases</button>`}</div></div>
@@ -279,21 +292,25 @@ function renderDetails() {
   document.getElementById("back").onclick = () => S.from === "mine" ? loadMine() : go("results");
   const w = document.getElementById("w"), u = document.getElementById("unw");
   if (w) w.onclick = async () => {
-    try { await api("/api/watch", {method: "POST", body: {cnr, ref, details: d}}); await loadMine(true); renderDetails(); msg("Added. It shows under My cases, and `check` will alert you when it changes.", "info"); }
+    try {
+      if (HOSTED) local.save(cnr, ref, d); else await api("/api/watch", {method: "POST", body: {cnr, ref, details: d}});
+      await loadMine(true); renderDetails();
+      msg(HOSTED ? "Added. It is saved in this browser only; nothing about it is kept on the server." : "Added. It shows under My cases, and `check` will alert you when it changes.", "info");
+    }
     catch (e) { msg(e.message); }
   };
   if (u) u.onclick = () => removeCase(cnr, () => renderDetails());
 }
 
 async function removeCase(cnr, after) {
-  if (!confirm(`Stop watching ${cnr}? Its saved copy is deleted from this computer.`)) return;
-  try { await api("/api/watch?cnr=" + encodeURIComponent(cnr), {method: "DELETE"}); await loadMine(true); after(); }
+  if (!confirm(`Stop watching ${cnr}? Its saved copy is deleted ${WHERE()}.`)) return;
+  try { if (HOSTED) local.remove(cnr); else await api("/api/watch?cnr=" + encodeURIComponent(cnr), {method: "DELETE"}); await loadMine(true); after(); }
   catch (e) { alert(e.message); }
 }
 
 function renderMine() {
   const m = S.mine;
-  view.innerHTML = `<div class="top"><div><h1>My cases</h1><p class="hint">${m.length} saved on this computer. Open any of them without a captcha.</p></div>
+  view.innerHTML = `<div class="top"><div><h1>My cases</h1><p class="hint">${m.length} saved ${WHERE()}. Open any of them without a captcha.</p></div>
     <button class="btn main" id="add">Find another case</button></div>
     ${m.length ? `<div class="grid">${m.map((c, i) => { const s = c.last_state || {}; return `<article class="case">
       <h3>${esc(s.registration_number || c.cnr)}</h3><p class="hint">${esc(c.cnr)}</p>
@@ -312,7 +329,7 @@ function renderMine() {
 }
 
 render();
-loadMine(true);
+api("/api/info").then(i => { HOSTED = !!i.hosted; }).catch(() => {}).finally(() => loadMine(true));
 </script>
 </body>
 </html>

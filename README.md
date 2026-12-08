@@ -79,6 +79,17 @@ Opens CaseWatch in your browser (it runs on this computer only, at `127.0.0.1:87
 
 District courts and the case-number search show as "not available yet": their portal requests haven't been confirmed. The app only answers requests from its own page (a custom header plus a Host check), so other websites can't use it.
 
+## Hosting the app
+
+`python -m casewatch web --public` runs the same app for many visitors. Each browser tab gets its own
+portal session (its own cookies and captcha; idle ones are dropped after 30 minutes, at most 300 at once).
+My cases is kept in each visitor's browser, so the server stores no watchlist and no names, and it logs
+no requests. Alerts and `check` stay local-only.
+
+`render.yaml` deploys it on Render's free plan: New > Blueprint > pick this repo. The free plan sleeps
+when idle, so the first visit after a while takes about a minute. Not yet verified: whether the eCourts
+portals answer requests from a hosting provider's servers.
+
 ## Automatic updates on your own computer
 No AWS needed. The watchlist is a JSON file (`~/.casewatch/watchlist.json`, or set `CASEWATCH_WATCHLIST`). It holds case details with names, so it lives outside the repo.
 

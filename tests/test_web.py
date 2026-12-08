@@ -92,3 +92,46 @@ def test_page_and_unknown_route(tmp_path):
     code, ctype, page = dispatch(None, "GET", "/", {}, b"")
     assert code == 200 and b"Which court is the case in?" in page
     assert call("GET", "/api/nope")[0] == 404
+
+
+def hosted(tmp_path):
+    portal = WebPortal()
+    app = App(new_adapter=lambda: ECourtsHC(mode="live", session=portal), public=True)
+    def call(method, path, sid, body=None, query=None):
+        h = {"X-CaseWatch": "1", "Host": "casewatch.example", "X-CaseWatch-Session": sid}
+        code, ctype, data = dispatch(app, method, path, query or {}, json.dumps(body).encode() if body else b"", h)
+        return code, (data if ctype == "image/png" else json.loads(data))
+    return app, call
+
+
+A, B = "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"
+
+
+def test_hosted_visitors_get_their_own_sessions_and_no_server_watchlist(tmp_path):
+    app, call = hosted(tmp_path)
+    assert call("GET", "/api/info", A) == (200, {"hosted": True})
+    assert call("GET", "/api/states", A)[0] == 200
+    assert call("GET", "/api/benches", B, query={"state": ["13"]})[0] == 400  # B never opened a session
+    assert call("GET", "/api/benches", A, query={"state": ["13"]})[0] == 200
+    assert len(app.sessions) == 1
+    for method, path in (("GET", "/api/cases"), ("POST", "/api/watch"), ("DELETE", "/api/watch")):
+        assert call(method, path, A, body={} if method == "POST" else None, query={"cnr": ["X"]})[0] == 400
+    assert app.store is None
+
+
+def test_hosted_needs_a_session_id_and_the_header(tmp_path):
+    app, call = hosted(tmp_path)
+    assert call("GET", "/api/states", "not-a-uuid")[0] == 400
+    code, _, _ = dispatch(app, "GET", "/api/states", {}, b"", {"Host": "casewatch.example", "X-CaseWatch-Session": A})
+    assert code == 403
+
+
+def test_hosted_sessions_are_capped_and_expire(tmp_path, monkeypatch):
+    import casewatch.web as web
+    monkeypatch.setattr(web, "MAX_SESSIONS", 1)
+    app, call = hosted(tmp_path)
+    assert call("GET", "/api/states", A)[0] == 200
+    assert call("GET", "/api/states", B)[0] == 400  # full
+    app.sessions[A] = (app.sessions[A][0], 0)  # A went idle long ago
+    assert call("GET", "/api/states", B)[0] == 200
+    assert list(app.sessions) == [B]

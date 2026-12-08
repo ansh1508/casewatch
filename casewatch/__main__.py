@@ -57,7 +57,9 @@ def main():
     ck.add_argument("--remind-days", type=int, default=1, help="remind this many days before a hearing (default 1)")
 
     wb = sub.add_parser("web", help="open the CaseWatch app in your browser (runs on this computer only)")
-    wb.add_argument("--port", type=int, default=8765)
+    wb.add_argument("--port", type=int, default=int(os.environ.get("PORT", 8765)))
+    wb.add_argument("--public", action="store_true",
+                    help="host it for many visitors: listens on all addresses, keeps no watchlist (My cases stays in each browser)")
 
     gl = sub.add_parser("gst-live", help="LIVE GST taxpayer search by GSTIN: you type the captcha")
     gl.add_argument("gstin")
@@ -86,10 +88,11 @@ def main():
         hc_live(a)
     elif a.cmd == "web":
         from .web import serve
-        httpd = serve(a.port)
+        httpd = serve(a.port, public=a.public)
         url = f"http://127.0.0.1:{a.port}/"
-        print(f"CaseWatch is running at {url} (LIVE portal, read-only). Press Ctrl+C to stop.")
-        webbrowser.open(url)
+        print(f"CaseWatch is running at {url} (LIVE portal, read-only{', hosted mode' if a.public else ''}). Press Ctrl+C to stop.", flush=True)
+        if not a.public:
+            webbrowser.open(url)
         try:
             httpd.serve_forever()
         except KeyboardInterrupt:
