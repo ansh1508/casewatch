@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">CaseWatch</string>
+    <string name="offline">Can\'t reach CaseWatch. Check your internet connection and try again.\n\nThe free server sleeps when idle, so the first visit can take about a minute.</string>
+    <string name="retry">Try again</string>
+</resources>

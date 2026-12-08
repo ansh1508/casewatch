@@ -6,3 +6,8 @@ __pycache__/
 captcha.png
 # Raw live replies (real names)
 captures/
+# Android build output
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties

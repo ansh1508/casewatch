@@ -1,0 +1,28 @@
+plugins {
+    id "com.android.application"
+}
+
+def siteUrl = (findProperty("casewatchUrl") ?: "").toString().trim().replaceAll('/+$', '')
+if (!siteUrl.startsWith("https://")) {
+    throw new GradleException("Set casewatchUrl to your hosted CaseWatch address (https://...), e.g. -PcasewatchUrl=https://casewatch-abcd.onrender.com")
+}
+
+android {
+    namespace "app.casewatch"
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "app.casewatch"
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName "1.0"
+        buildConfigField "String", "SITE_URL", "\"${siteUrl}/\""
+        manifestPlaceholders = [siteHost: new URI(siteUrl).host]
+    }
+    buildFeatures { buildConfig true }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

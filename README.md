@@ -99,6 +99,18 @@ no requests. Alerts and `check` stay local-only.
 when idle, so the first visit after a while takes about a minute. Not yet verified: whether the eCourts
 portals answer requests from a hosting provider's servers.
 
+## Android app
+
+`android/` is a small Android app (Java, one screen) that opens your hosted CaseWatch in a WebView. Same rules:
+you type every captcha, and My cases stays on the phone. Only the CaseWatch site opens inside the app; other
+links go to the phone's browser. Official page opens on top of the app (back closes it), and Download PDF
+hands the page to Android's print service, which has Save as PDF.
+
+Build it on GitHub (nothing to install): Actions > android > Run workflow > paste your Render address. The APK
+is under the run's Artifacts (casewatch-apk). It is a debug build: install it by allowing "unknown apps" on
+the phone; for the Play Store you would sign a release build. To build locally with Android Studio:
+`gradle assembleDebug -PcasewatchUrl=https://your-site.onrender.com` in `android/`.
+
 ## Automatic updates on your own computer
 No AWS needed. The watchlist is a JSON file (`~/.casewatch/watchlist.json`, or set `CASEWATCH_WATCHLIST`). It holds case details with names, so it lives outside the repo.
 
