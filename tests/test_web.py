@@ -151,9 +151,12 @@ def test_case_number_search_sends_the_portals_own_fields(tmp_path):
     body = {"by": "number", "state": "26", "bench": "1", "case_type": "140", "number": "1234", "year": "2024", "captcha": "ab12"}
     for bad in ({"number": "12a"}, {"case_type": "x"}, {"year": "24"}):
         assert call("POST", "/api/search", {**body, **bad})[0] == 400
-    before = len(portal.calls)
-    code, _ = call("POST", "/api/search", body)  # captured, not yet replayed live: refused before any request
-    assert code == 501 and len(portal.calls) == before
+    code, rows = call("POST", "/api/search", body)
+    assert code == 200 and rows and rows[0]["ref"]["court_complex_code"] == "1"
+    sent = [c for c in portal.calls if c[1].endswith("showRecords")][-1][2]  # exactly what funShowRecords() sends
+    assert sent == {"court_code": "1", "state_code": "26", "court_complex_code": "1", "caseStatusSearchType": "CScaseNumber",
+                    "captcha": "ab12", "case_type": "140", "case_no": "1234", "rgyear": "2024",
+                    "caseNoType": "new", "displayOldCaseNo": "NO"}
 
 
 def test_official_page_opens_without_a_new_search_and_runs_no_portal_script(tmp_path):

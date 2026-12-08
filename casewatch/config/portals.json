@@ -119,7 +119,7 @@
         }
       },
       "search_number": {
-        "status": "captured",
+        "status": "verified",
         "method": "POST",
         "url": "https://hcservices.ecourts.gov.in/hcservices/cases_qry/index_qry.php?action_code=showRecords",
         "form": {
@@ -134,7 +134,7 @@
           "caseNoType": "new",
           "displayOldCaseNo": "NO"
         },
-        "note": "Body built exactly as funShowRecords() builds it for CScaseNumber in main.php (read 2026-12-09). Same showRecords reply as the party-name search. Not replayed yet: needs a person to type the captcha once.",
+        "note": "Replayed live 2026-12-09 from the web app (captcha typed by a person): WPMS 924/2024 at Uttarakhand returned the one matching case, parsed by the same showRecords parser as the party search (fixture search/party.json). Body built exactly as funShowRecords() builds it for CScaseNumber in main.php.",
         "headers": {
           "X-Requested-With": "XMLHttpRequest",
           "Referer": "https://hcservices.ecourts.gov.in/hcservices/main.php"

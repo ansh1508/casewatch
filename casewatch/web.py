@@ -225,7 +225,8 @@ def dispatch(app, method, path, query, body, headers=None, port=8765):
     except (BadInput, ValueError) as e:
         code, out = 400, {"error": str(e) if isinstance(e, BadInput) else "body is not JSON"}
     except NotCaptured as e:
-        code, out = 501, {"error": str(e), "status": "pending_capture"}
+        code, out = 501, {"error": "this search hasn't been confirmed against the live eCourts site yet, so CaseWatch "
+                                   "won't send it. Use party-name search for now.", "detail": str(e), "status": "pending_capture"}
     except PortalError as e:
         code, out = 502, {"error": str(e)}
     return code, "application/json", json.dumps(out, ensure_ascii=False).encode()

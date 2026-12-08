@@ -79,10 +79,9 @@ Opens CaseWatch in your browser (it runs on this computer only, at `127.0.0.1:87
 
 District courts and the case-number search show as "not available yet": their portal requests haven't been confirmed. The app only answers requests from its own page (a custom header plus a Host check), so other websites can't use it.
 
-Search by **party name** (name, year, status) or by **case number** (case type, number, year). The case-type
-list comes live from the portal (verified, fixture saved). The case-number search request is copied from the
-portal's own `funShowRecords()` and is `captured` until a person runs it once: try it with
-`python -m casewatch web --allow-captured` (local only).
+Search by **party name** (name, year, status) or by **case number** (case type, number, year). Both are
+verified: the case-type list was replayed live (fixture saved), and the case-number search, copied from the
+portal's own `funShowRecords()`, was run live on 2026-12-09 with a person typing the captcha.
 
 A case opened from a search has **Official page** and **Download PDF** buttons. They show the eCourts case page
 exactly as the portal sent it to CaseWatch (no new search, no captcha), kept 30 minutes behind a secret link.
