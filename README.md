@@ -84,6 +84,11 @@ list comes live from the portal (verified, fixture saved). The case-number searc
 portal's own `funShowRecords()` and is `captured` until a person runs it once: try it with
 `python -m casewatch web --allow-captured` (local only).
 
+A case opened from a search has **Official page** and **Download PDF** buttons. They show the eCourts case page
+exactly as the portal sent it to CaseWatch (no new search, no captcha), kept 30 minutes behind a secret link.
+The portal's scripts are removed and the page runs sandboxed. Download PDF opens the print dialog: choose
+Save as PDF. Saved copies under My cases don't have the page; open the case from a search to get it.
+
 ## Hosting the app
 
 `python -m casewatch web --public` runs the same app for many visitors. Each browser tab gets its own

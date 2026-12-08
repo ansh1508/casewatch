@@ -5,17 +5,24 @@ Hosted mode (--public) serves many visitors: each browser tab gets its own porta
 My cases stays in the visitor's own browser; the server stores nothing about anyone.
 Same adapters, same rules: nothing unconfirmed is guessed, nothing is submitted.
 """
+import base64
+import hashlib
 import json
 import re
+import secrets
 import threading
 import time
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+from bs4 import BeautifulSoup
+
 from .adapters.base import NotCaptured, PortalError
 from .adapters.ecourts_hc import ECourtsHC
 from .handlers.api import CNR, valid_ref
+from .handlers.checker import IST
 from .store import FileStore
 
 PAGE = Path(__file__).with_name("web.html")
@@ -33,6 +40,41 @@ def need(value, pattern, what):
     return value
 
 
+PORTAL_BASE = "https://hcservices.ecourts.gov.in/hcservices/cases_qry/"
+PRINT_JS = 'if (location.search.indexOf("print=1") >= 0) addEventListener("load", function () { print(); });'
+# The portal's page is shown in a sandbox (its own blank origin, no access to the app), and only our one
+# print line may run: the portal's own scripts are removed and would be blocked anyway.
+OFFICIAL_CSP = ("sandbox allow-scripts allow-modals allow-popups; default-src 'none'; "
+                f"style-src 'unsafe-inline' {PORTAL_BASE}; img-src {PORTAL_BASE} data:; form-action 'none'; "
+                "script-src 'sha256-" + base64.b64encode(hashlib.sha256(PRINT_JS.encode()).digest()).decode() + "'")
+MAX_PAGES = 200
+
+
+def official_page(raw: bytes, fetched: datetime) -> bytes:
+    """The case page exactly as the portal sent it, minus its scripts, plus a line saying where it came from."""
+    soup = BeautifulSoup(raw, "html.parser")
+    for t in soup.find_all(["script", "iframe", "object", "embed", "base", "form"]):
+        t.unwrap() if t.name == "form" else t.decompose()  # keep a form's contents, drop the form itself
+    for t in soup.find_all(True):
+        for a in [a for a in t.attrs if a.lower().startswith("on")]:
+            del t[a]
+    for m in soup.find_all("meta", attrs={"http-equiv": re.compile("refresh", re.I)}):
+        m.decompose()
+    head = soup.head or soup.new_tag("head")
+    if not soup.head:
+        (soup.html or soup).insert(0, head)
+    head.insert(0, soup.new_tag("base", href=PORTAL_BASE))
+    script = soup.new_tag("script")
+    script.string = PRINT_JS
+    head.append(script)
+    note = soup.new_tag("p", style="font:12px sans-serif;color:#555;border-bottom:1px solid #ccc;padding:6px 0;margin:0 0 8px")
+    note.string = (f"Official eCourts case page, as hcservices.ecourts.gov.in returned it on "
+                   f"{fetched.astimezone(IST):%d-%m-%Y %H:%M} IST (fetched through CaseWatch). "
+                   "Links on it need an eCourts session and may not open.")
+    (soup.body or soup).insert(0, note)
+    return str(soup).encode("utf-8")
+
+
 SESSION = re.compile(r"[0-9a-f-]{36}")  # crypto.randomUUID() from the page
 MAX_SESSIONS, IDLE_SECONDS = 300, 30 * 60
 
@@ -44,7 +86,7 @@ class App:
         self.public = public
         self.store = None if public else (store or FileStore())
         self.new_adapter = new_adapter or (lambda: ECourtsHC(mode="live"))
-        self.sessions, self.lock = {}, threading.Lock()
+        self.sessions, self.lock, self.pages = {}, threading.Lock(), {}
         self.req = threading.local()  # each request runs on its own thread, so its session id lives here
 
     def session(self):
@@ -96,10 +138,29 @@ class App:
         cnr, ref = need(b.get("cnr"), CNR.pattern[1:-1], "CNR"), b.get("ref")
         if not valid_ref(ref):
             raise BadInput("case ref is not valid")
-        details = self.session().lookup_case(cnr, ref=ref)
+        hc = self.session()
+        details = hc.lookup_case(cnr, ref=ref)
         if not self.public and any(i["cnr"] == cnr for i in self.store.all()):  # keep a watched case's saved copy current
             self.store.save_state(cnr, details)
-        return details
+        raw = hc.raw.get("history")
+        return {**details, "official_url": self.keep_page(raw) if raw else None}
+
+    def keep_page(self, raw):
+        """Keep the portal's own page for 30 minutes behind a secret link, so it opens without a new search."""
+        token, now = secrets.token_urlsafe(24), time.time()
+        page = official_page(raw, datetime.now(IST))
+        with self.lock:
+            for k in [k for k, (_, t) in self.pages.items() if now - t > IDLE_SECONDS]:
+                del self.pages[k]
+            while len(self.pages) >= MAX_PAGES:
+                del self.pages[next(iter(self.pages))]  # oldest first
+            self.pages[token] = (page, now)
+        return f"/official/{token}"
+
+    def page(self, token):
+        with self.lock:
+            hit = self.pages.get(token)
+        return hit[0] if hit and time.time() - hit[1] <= IDLE_SECONDS else None
 
     def watch(self, b):
         cnr, ref = need(b.get("cnr"), CNR.pattern[1:-1], "CNR"), b.get("ref")
@@ -134,6 +195,12 @@ def dispatch(app, method, path, query, body, headers=None, port=8765):
     """(status, content_type, bytes). Kept apart from HTTP so tests can call it."""
     if method == "GET" and path == "/":
         return 200, "text/html; charset=utf-8", PAGE.read_bytes()
+    if method == "GET" and path.startswith("/official/"):
+        # A secret, short-lived link (no headers possible on a link). Served with OFFICIAL_CSP by serve().
+        page = app.page(path[len("/official/"):])
+        if page is None:
+            return 404, "text/html; charset=utf-8", "<p>This official copy has expired. Open the case in CaseWatch again.</p>".encode()
+        return 200, "text/html; charset=utf-8", page
     headers = headers or {}
     # Other websites open in your browser can send requests here. A custom header forces a CORS preflight
     # we never answer. Locally the Host check also stops DNS rebinding (a public site has no such risk).
@@ -176,6 +243,10 @@ def serve(port=8765, app=None, public=False):
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")  # secret links stay out of Referer headers
+            if u.path.startswith("/official/"):
+                self.send_header("Content-Security-Policy", OFFICIAL_CSP)
             self.end_headers()
             self.wfile.write(data)
 

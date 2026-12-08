@@ -70,6 +70,7 @@ footer{max-width:1000px;margin:0 auto;padding:0 16px 30px;font-size:13px;color:v
 @media(max-width:560px){dl{grid-template-columns:minmax(0,1fr)}dd{margin-bottom:6px}}
 fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 [hidden] { display: none !important; }
+a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 </style>
 </head>
 <body>
@@ -272,7 +273,9 @@ function renderResults() {
 async function openCase(c) {
   msg("Reading the case from the portal…", "info");
   try {
-    S.details = {cnr: c.cnr, ref: c.ref, data: await api("/api/case", {method: "POST", body: {cnr: c.cnr, ref: c.ref}}), saved: null};
+    const data = await api("/api/case", {method: "POST", body: {cnr: c.cnr, ref: c.ref}}), official = data.official_url;
+    delete data.official_url;  // a 30-minute link: never saved with the case
+    S.details = {cnr: c.cnr, ref: c.ref, data, saved: null, official};
     if (HOSTED && local.all().some(m => m.cnr === c.cnr)) local.save(c.cnr, c.ref, S.details.data);  // keep the saved copy current
     S.from = "find"; S.tab = "summary"; await loadMine(true); go("details");
   } catch (e) { msg(e.message); }
@@ -311,9 +314,11 @@ function renderDetails() {
     <div class="top"><div><h1>${esc(d.registration_number || cnr)}</h1>
       <div class="pills"><span class="pill">${esc(cnr)}</span>${d.case_stage ? `<span class="pill">${esc(d.case_stage)}</span>` : ""}
       <span class="pill ${d.next_hearing_date ? "red" : ""}">Next hearing: ${dash(d.next_hearing_date)}</span></div>
-      ${saved ? `<p class="hint">Saved copy, last checked ${esc(saved.slice(0, 16).replace("T", " "))} UTC. ${HOSTED ? "Find it again to refresh it." : "Run <code>python -m casewatch check --hc-polling</code> to refresh."}</p>` : ""}</div>
+      ${saved ? `<p class="hint">Saved copy, last checked ${esc(saved.slice(0, 16).replace("T", " "))} UTC. ${HOSTED ? "Find it again to refresh it." : "Run <code>python -m casewatch check --hc-polling</code> to refresh."} The official page and PDF appear when you open it from a search.</p>` : ""}</div>
       <div class="btns" style="margin:0">
         <button class="btn" id="back">${S.from === "mine" ? "My cases" : "Results"}</button>
+        ${S.details.official ? `<a class="btn" href="${esc(S.details.official)}" target="_blank" rel="noopener" title="The eCourts page itself, as the portal sent it. No new search or captcha.">Official page</a>
+        <a class="btn" href="${esc(S.details.official)}?print=1" target="_blank" rel="noopener" title="Opens the official page with the print dialog: choose Save as PDF">Download PDF</a>` : ""}
         ${watched ? `<button class="btn" id="unw">Remove from My cases</button>` : `<button class="btn main" id="w">Add to My cases</button>`}</div></div>
     <div id="m"></div>
     <div class="subtabs" role="tablist">${tabs.map(([k, n]) => `<button class="tab" role="tab" data-t="${k}" aria-selected="${k === S.tab}" ${k === S.tab ? 'aria-current="page"' : ""}>${n}</button>`).join("")}</div>

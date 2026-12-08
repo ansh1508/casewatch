@@ -26,6 +26,7 @@ def make(tmp_path):
     def call(method, path, body=None, query=None, headers=OK):
         code, ctype, data = dispatch(app, method, path, query or {}, json.dumps(body).encode() if body else b"", headers)
         return code, (data if ctype == "image/png" else json.loads(data))
+    call.app = app
     return call, portal
 
 
@@ -153,3 +154,24 @@ def test_case_number_search_sends_the_portals_own_fields(tmp_path):
     before = len(portal.calls)
     code, _ = call("POST", "/api/search", body)  # captured, not yet replayed live: refused before any request
     assert code == 501 and len(portal.calls) == before
+
+
+def test_official_page_opens_without_a_new_search_and_runs_no_portal_script(tmp_path):
+    import casewatch.web as web
+    call, portal = make(tmp_path)
+    call("GET", "/api/states")
+    rows = call("POST", "/api/search", {"state": "15", "bench": "1", "party": "Some Name", "year": "2024", "captcha": "ab12c"})[1]
+    case = call("POST", "/api/case", {"cnr": rows[0]["cnr"], "ref": rows[0]["ref"]})[1]
+    url = case["official_url"]
+    assert url.startswith("/official/") and len(url) > 40
+    before = len(portal.calls)
+    # open the link the way a browser does: no custom headers, no session id
+    code, ctype, page = dispatch(call.app, "GET", url, {}, b"", {})
+    assert code == 200 and ctype.startswith("text/html") and len(portal.calls) == before  # no new portal request
+    html = page.decode()
+    assert "<script" in html and html.count("<script") == 1 and web.PRINT_JS in html  # only our print line
+    assert "xmlhttp.js" not in html and " onclick=" not in html.lower()
+    assert f'<base href="{web.PORTAL_BASE}"' in html and "Official eCourts case page" in html
+    assert "UKHC01" in html or "Case History" in html
+    assert dispatch(call.app, "GET", "/official/not-a-real-token", {}, b"", {})[0] == 404
+    assert "sandbox" in web.OFFICIAL_CSP and "script-src 'sha256-" in web.OFFICIAL_CSP
