@@ -68,6 +68,8 @@ dt{color:var(--soft);font-size:14px}dd{margin:0}
 .empty{text-align:center;padding:40px 16px}
 footer{max-width:1000px;margin:0 auto;padding:0 16px 30px;font-size:13px;color:var(--soft)}
 @media(max-width:560px){dl{grid-template-columns:minmax(0,1fr)}dd{margin-bottom:6px}}
+fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+[hidden] { display: none !important; }
 </style>
 </head>
 <body>
@@ -84,7 +86,7 @@ footer{max-width:1000px;margin:0 auto;padding:0 16px 30px;font-size:13px;color:v
 
 <script>
 const S = {view: "find", step: 1, court: null, states: null, state: null, benches: null, bench: null,
-           form: {party: "", year: "", status: "Both"}, results: null, details: null, from: null, mine: [], tab: "summary"};
+           form: {by: "party", party: "", year: "", status: "Both", case_type: "", number: "", nyear: ""}, types: null, typesFor: null, results: null, details: null, from: null, mine: [], tab: "summary"};
 const view = document.getElementById("view");
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const dash = v => v == null || v === "" ? "–" : esc(v);
@@ -157,15 +159,20 @@ function renderFind() {
     view.innerHTML = `<div class="card">${stepper()}<h1>Search ${esc(S.benches?.[S.bench] || S.states?.[S.state] || "")}</h1>
       <p class="hint">Type of search</p>
       <div class="choices">
-        <button class="choice" aria-pressed="true"><strong>Party name</strong><small>Petitioner or respondent name and year</small></button>
-        <button class="choice" disabled><strong>Case type and number</strong><small>Not available yet: that request hasn't been confirmed</small></button>
+        <button class="choice" data-by="party" aria-pressed="${f.by === "party"}"><strong>Party name</strong><small>Petitioner or respondent name and year</small></button>
+        <button class="choice" data-by="number" aria-pressed="${f.by === "number"}"><strong>Case number</strong><small>Case type, number and year, e.g. W.P.(C) 1234/2024</small></button>
       </div>
       <form id="f">
-        <div class="row">
+        <fieldset class="row" data-for="number" ${f.by === "number" ? "" : "hidden disabled"}>
+          <div><label for="ctype">Case type</label><select id="ctype" required>${typeOptions()}</select></div>
+          <div><label for="number">Case number</label><input id="number" value="${esc(f.number)}" required inputmode="numeric" pattern="[0-9]{1,7}" maxlength="7" autocomplete="off" placeholder="1234"></div>
+          <div><label for="nyear">Year</label><input id="nyear" value="${esc(f.nyear)}" required inputmode="numeric" pattern="(19|20)[0-9]{2}" placeholder="2024"></div>
+        </fieldset>
+        <fieldset class="row" data-for="party" ${f.by === "party" ? "" : "hidden disabled"}>
           <div><label for="party">Party name</label><input id="party" value="${esc(f.party)}" required minlength="3" maxlength="60" pattern="[A-Za-z.' ]{3,60}" autocomplete="off"></div>
           <div><label for="year">Year of registration</label><input id="year" value="${esc(f.year)}" required inputmode="numeric" pattern="(19|20)[0-9]{2}" placeholder="2024"></div>
           <div><label for="status">Case status</label><select id="status">${["Both", "Pending", "Disposed"].map(s => `<option ${s === f.status ? "selected" : ""}>${s}</option>`).join("")}</select></div>
-        </div>
+        </fieldset>
         <label for="cap">Type the characters in the image</label>
         <div class="cap"><img id="capimg" alt="Captcha image from the portal"><input id="cap" required maxlength="10" autocomplete="off" style="max-width:180px"><button type="button" class="link" id="re">New image</button></div>
         <p class="hint">You type the captcha. CaseWatch never solves it for you.</p>
@@ -173,7 +180,14 @@ function renderFind() {
         <div class="btns"><button type="button" class="btn" id="back">Back</button><button class="btn main" id="go">Search</button></div>
       </form></div>`;
     document.getElementById("back").onclick = () => { S.step = 2; render(); };
+    // Switch search type without re-rendering, so the captcha already shown stays valid.
+    view.querySelectorAll("[data-by]").forEach(b => b.onclick = () => {
+      f.by = b.dataset.by;
+      view.querySelectorAll("[data-by]").forEach(x => x.setAttribute("aria-pressed", x.dataset.by === f.by));
+      view.querySelectorAll("fieldset[data-for]").forEach(fs => { const on = fs.dataset.for === f.by; fs.hidden = !on; fs.disabled = !on; });
+    });
     document.getElementById("re").onclick = loadCaptcha;
+    loadTypes();
     document.getElementById("f").onsubmit = e => { e.preventDefault(); search(); };
   }
 }
@@ -206,6 +220,19 @@ function renderBenches() {
   if (b) b.onchange = e => { S.bench = e.target.value || null; next.disabled = !S.bench; };
   next.disabled = !S.bench;
 }
+function typeOptions() {
+  if (!S.types) return `<option value="">Loading case types…</option>`;
+  const t = Object.entries(S.types).sort((a, b) => a[1].localeCompare(b[1]));
+  return `<option value="">Choose…</option>` + t.map(([c, n]) => `<option value="${esc(c)}" ${c === S.form.case_type ? "selected" : ""}>${esc(n)}</option>`).join("");
+}
+async function loadTypes() {
+  const key = S.state + "/" + S.bench;
+  if (S.typesFor !== key) { S.types = null; S.typesFor = key; }
+  if (S.types) return;
+  try { S.types = await api(`/api/case_types?state=${encodeURIComponent(S.state)}&bench=${encodeURIComponent(S.bench)}`); }
+  catch (e) { S.typesFor = null; msg(e.message); return; }
+  const sel = document.getElementById("ctype"); if (sel) sel.innerHTML = typeOptions();
+}
 async function loadCaptcha() {
   const img = document.getElementById("capimg"), input = document.getElementById("cap");
   if (!img) return;
@@ -215,10 +242,13 @@ async function loadCaptcha() {
 
 async function search() {
   const f = S.form, $ = id => document.getElementById(id);
-  Object.assign(f, {party: $("party").value.trim(), year: $("year").value.trim(), status: $("status").value});
+  Object.assign(f, {party: $("party").value.trim(), year: $("year").value.trim(), status: $("status").value,
+                    case_type: $("ctype").value, number: $("number").value.trim(), nyear: $("nyear").value.trim()});
+  const what = f.by === "number" ? {by: "number", case_type: f.case_type, number: f.number, year: f.nyear}
+                                 : {by: "party", party: f.party, year: f.year, status: f.status};
   $("go").disabled = true; msg("Searching the portal…", "info");
   try {
-    S.results = await api("/api/search", {method: "POST", body: {state: S.state, bench: S.bench, captcha: $("cap").value.trim(), ...f}});
+    S.results = await api("/api/search", {method: "POST", body: {state: S.state, bench: S.bench, captcha: $("cap").value.trim(), ...what}});
     go("results");
   } catch (e) { msg(e.message); $("go").disabled = false; loadCaptcha(); }
 }
@@ -226,12 +256,12 @@ async function search() {
 function renderResults() {
   const r = S.results || [];
   view.innerHTML = `<div class="card">${stepper()}<div class="top"><div><h1>${r.length} case${r.length === 1 ? "" : "s"} found</h1>
-    <p class="hint">"${esc(S.form.party)}", ${esc(S.form.year)}, ${esc(S.form.status)}. Pick one to read it.</p></div>
+    <p class="hint">${S.form.by === "number" ? `${esc(S.types?.[S.form.case_type] || "")} ${esc(S.form.number)}/${esc(S.form.nyear)}` : `"${esc(S.form.party)}", ${esc(S.form.year)}, ${esc(S.form.status)}`}. Pick one to read it.</p></div>
     <button class="btn" id="again">New search</button></div><div id="m"></div>
     ${r.length ? `<div class="scroll"><table><thead><tr><th>Case</th><th>Parties</th><th>Decided</th></tr></thead><tbody>
       ${r.map((c, i) => `<tr class="pick" data-i="${i}" tabindex="0"><td><strong>${esc(c.case)}</strong><br><span class="hint">${esc(c.cnr)}</span></td>
         <td>${esc(c.petitioner || c.extra_party || "")} <span class="hint">vs</span> ${esc(c.respondent || "")}</td><td>${dash(c.decided_on)}</td></tr>`).join("")}
-    </tbody></table></div>` : `<p>No cases matched. Try a shorter name or another year.</p>`}</div>`;
+    </tbody></table></div>` : `<p>No cases matched. ${S.form.by === "number" ? "Check the case type, number and year." : "Try a shorter name or another year."}</p>`}</div>`;
   document.getElementById("again").onclick = () => { S.step = 3; go("find"); loadCaptcha(); };
   view.querySelectorAll("tr.pick").forEach(tr => {
     const open = () => openCase(S.results[+tr.dataset.i], tr);

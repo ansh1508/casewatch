@@ -135,3 +135,21 @@ def test_hosted_sessions_are_capped_and_expire(tmp_path, monkeypatch):
     app.sessions[A] = (app.sessions[A][0], 0)  # A went idle long ago
     assert call("GET", "/api/states", B)[0] == 200
     assert list(app.sessions) == [B]
+
+
+def test_case_types_parse_the_raw_live_reply():
+    raw = (FIXTURES / "ecourts_hc" / "case_types" / "default.txt").read_bytes()
+    types = ECourtsHC.parse_benches(raw)
+    assert len(types) > 100 and "0" not in types
+    assert any(n.startswith("W.P.(C)") for n in types.values())
+
+
+def test_case_number_search_sends_the_portals_own_fields(tmp_path):
+    call, portal = make(tmp_path)
+    call("GET", "/api/states")
+    body = {"by": "number", "state": "26", "bench": "1", "case_type": "140", "number": "1234", "year": "2024", "captcha": "ab12"}
+    for bad in ({"number": "12a"}, {"case_type": "x"}, {"year": "24"}):
+        assert call("POST", "/api/search", {**body, **bad})[0] == 400
+    before = len(portal.calls)
+    code, _ = call("POST", "/api/search", body)  # captured, not yet replayed live: refused before any request
+    assert code == 501 and len(portal.calls) == before

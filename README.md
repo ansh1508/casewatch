@@ -79,6 +79,11 @@ Opens CaseWatch in your browser (it runs on this computer only, at `127.0.0.1:87
 
 District courts and the case-number search show as "not available yet": their portal requests haven't been confirmed. The app only answers requests from its own page (a custom header plus a Host check), so other websites can't use it.
 
+Search by **party name** (name, year, status) or by **case number** (case type, number, year). The case-type
+list comes live from the portal (verified, fixture saved). The case-number search request is copied from the
+portal's own `funShowRecords()` and is `captured` until a person runs it once: try it with
+`python -m casewatch web --allow-captured` (local only).
+
 ## Hosting the app
 
 `python -m casewatch web --public` runs the same app for many visitors. Each browser tab gets its own

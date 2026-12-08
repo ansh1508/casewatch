@@ -69,9 +69,21 @@ class ECourtsHC(PortalAdapter):
     def benches(self, state_code) -> dict:
         return self.parse_benches(self.call("benches", state_code=state_code))
 
+    def case_types(self, state_code, bench) -> dict:
+        """{code: name} for a bench. Same 'code~name#' reply as benches; no captcha."""
+        return {k: v for k, v in self.parse_benches(self.call("case_types", state_code=state_code, bench=bench)).items()
+                if k != "D"}  # fun_fill_combo disables 'D' rows: they are headings, not types
+
     def search_party(self, state_code, bench, party, year, captcha, status="Both") -> list:
-        rows = self.parse_search(self.call("search", state_code=state_code, bench=bench, party=party,
-                                           year=year, status=status, captcha=captcha))
+        return self._with_refs(self.call("search", state_code=state_code, bench=bench, party=party,
+                                         year=year, status=status, captcha=captcha), state_code, bench)
+
+    def search_number(self, state_code, bench, case_type, number, year, captcha) -> list:
+        return self._with_refs(self.call("search_number", state_code=state_code, bench=bench, case_type=case_type,
+                                         number=number, year=year, captcha=captcha), state_code, bench)
+
+    def _with_refs(self, raw, state_code, bench) -> list:
+        rows = self.parse_search(raw)
         for r in rows:  # everything history() needs, ready for POST /watch
             r["ref"] = {"state_code": str(state_code), "court_code": r.pop("court_code"),
                         "court_complex_code": str(bench), "case_no": r["case_no"]}

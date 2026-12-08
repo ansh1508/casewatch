@@ -74,10 +74,18 @@ class App:
     def benches(self, q):
         return self.session().benches(need(q.get("state"), r"\d{1,3}", "state"))
 
+    def case_types(self, q):
+        return self.session().case_types(need(q.get("state"), r"\d{1,3}", "state"), need(q.get("bench"), r"\d{1,5}", "bench"))
+
     def captcha(self):
         return self.session().call("captcha")
 
     def search(self, b):
+        if b.get("by") == "number":
+            return self.session().search_number(
+                need(b.get("state"), r"\d{1,3}", "state"), need(b.get("bench"), r"\d{1,5}", "bench"),
+                need(b.get("case_type"), r"\d{1,5}", "case type"), need(b.get("number"), r"\d{1,7}", "case number (digits)"),
+                need(b.get("year"), r"(19|20)\d\d", "year"), need(b.get("captcha"), r"[A-Za-z0-9]{1,10}", "captcha"))
         return self.session().search_party(
             need(b.get("state"), r"\d{1,3}", "state"), need(b.get("bench"), r"\d{1,5}", "bench"),
             need(b.get("party"), r"[A-Za-z.' ]{3,60}", "party name (3-60 letters)"),
@@ -113,6 +121,7 @@ ROUTES = {
     ("GET", "/api/info"): lambda app, q, b: {"hosted": app.public},
     ("GET", "/api/states"): lambda app, q, b: app.states(),
     ("GET", "/api/benches"): lambda app, q, b: app.benches(q),
+    ("GET", "/api/case_types"): lambda app, q, b: app.case_types(q),
     ("POST", "/api/search"): lambda app, q, b: app.search(b),
     ("POST", "/api/case"): lambda app, q, b: app.case(b),
     ("GET", "/api/cases"): lambda app, q, b: app.cases(),

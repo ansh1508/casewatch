@@ -58,6 +58,8 @@ def main():
 
     wb = sub.add_parser("web", help="open the CaseWatch app in your browser (runs on this computer only)")
     wb.add_argument("--port", type=int, default=int(os.environ.get("PORT", 8765)))
+    wb.add_argument("--allow-captured", action="store_true",
+                    help="also use requests read from the portal's code but not yet replayed live (to verify them; not with --public)")
     wb.add_argument("--public", action="store_true",
                     help="host it for many visitors: listens on all addresses, keeps no watchlist (My cases stays in each browser)")
 
@@ -88,7 +90,11 @@ def main():
         hc_live(a)
     elif a.cmd == "web":
         from .web import serve
-        httpd = serve(a.port, public=a.public)
+        if a.allow_captured and a.public:
+            p.error("--allow-captured is for checking a request yourself, not for a hosted site")
+        from .web import App
+        app = App(new_adapter=(lambda: ECourtsHC(mode="live", allow_captured=True))) if a.allow_captured else None
+        httpd = serve(a.port, app=app, public=a.public)
         url = f"http://127.0.0.1:{a.port}/"
         print(f"CaseWatch is running at {url} (LIVE portal, read-only{', hosted mode' if a.public else ''}). Press Ctrl+C to stop.", flush=True)
         if not a.public:

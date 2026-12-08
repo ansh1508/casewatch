@@ -78,6 +78,20 @@
           "Referer": "https://hcservices.ecourts.gov.in/hcservices/main.php"
         }
       },
+      "case_types": {
+        "status": "verified",
+        "method": "POST",
+        "url": "https://hcservices.ecourts.gov.in/hcservices/cases_qry/index_qry.php?action_code=fillCaseType",
+        "form": {
+          "court_code": "{bench}",
+          "state_code": "{state_code}"
+        },
+        "note": "Replayed live from Python 2026-12-09 (Delhi, state 26, bench 1); raw reply saved as fixture (public list, nothing redacted). From fillCaseType() in main.php (read 2026-12-09): body is court_code=<bench>&state_code=<state>, no captcha. Reply is 'code~name#...' like fillHCBench (fun_fill_combo in combofunctions.js).",
+        "headers": {
+          "X-Requested-With": "XMLHttpRequest",
+          "Referer": "https://hcservices.ecourts.gov.in/hcservices/main.php"
+        }
+      },
       "captcha": {
         "status": "verified",
         "method": "GET",
@@ -99,6 +113,28 @@
           "rgyear": "{year}"
         },
         "note": "Replayed live from Python 2026-12-07 via `hc-live` (captcha typed by a person); raw reply saved as fixture. Body built exactly as funShowRecords() builds it for CSpartyName (court_code = bench value, court_complex_code = bench.split('@')[0], f = Pending|Disposed|Both). Reply captured 2026-12-07: {con: [JSON string of cases], court_code: [...] per chunk (read by the page as data_listT.court_code[m]; cut off in our capture)}.",
+        "headers": {
+          "X-Requested-With": "XMLHttpRequest",
+          "Referer": "https://hcservices.ecourts.gov.in/hcservices/main.php"
+        }
+      },
+      "search_number": {
+        "status": "captured",
+        "method": "POST",
+        "url": "https://hcservices.ecourts.gov.in/hcservices/cases_qry/index_qry.php?action_code=showRecords",
+        "form": {
+          "court_code": "{bench}",
+          "state_code": "{state_code}",
+          "court_complex_code": "{bench}",
+          "caseStatusSearchType": "CScaseNumber",
+          "captcha": "{captcha}",
+          "case_type": "{case_type}",
+          "case_no": "{number}",
+          "rgyear": "{year}",
+          "caseNoType": "new",
+          "displayOldCaseNo": "NO"
+        },
+        "note": "Body built exactly as funShowRecords() builds it for CScaseNumber in main.php (read 2026-12-09). Same showRecords reply as the party-name search. Not replayed yet: needs a person to type the captcha once.",
         "headers": {
           "X-Requested-With": "XMLHttpRequest",
           "Referer": "https://hcservices.ecourts.gov.in/hcservices/main.php"
