@@ -1,13 +1,13 @@
 name: android
 # Builds the CaseWatch Android app (an APK you can install on a phone).
 # Run it from the Actions tab: "android" > Run workflow > paste your Render address.
-# Pushes that touch android/ also build it, using the CASEWATCH_URL repository variable if you set one.
+# Without an address it uses casewatchUrl from android/gradle.properties (or the CASEWATCH_URL variable).
 on:
   workflow_dispatch:
     inputs:
       url:
         description: "Your hosted CaseWatch address, e.g. https://casewatch-abcd.onrender.com"
-        required: true
+        required: false
   push:
     paths: ["android/**", ".github/workflows/android.yml"]
 
@@ -24,12 +24,8 @@ jobs:
         working-directory: android
         env:
           SITE: ${{ inputs.url || vars.CASEWATCH_URL }}
-        run: |
-          if [ -z "$SITE" ]; then
-            echo "::warning::No address given: run this workflow by hand with your Render address, or set the CASEWATCH_URL repository variable."
-            SITE=https://example.invalid  # still checks that the app compiles
-          fi
-          gradle assembleDebug -PcasewatchUrl="$SITE" --no-daemon
+        # No address given: use casewatchUrl from android/gradle.properties.
+        run: gradle assembleDebug ${SITE:+-PcasewatchUrl="$SITE"} --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: casewatch-apk

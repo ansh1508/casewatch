@@ -108,8 +108,8 @@ hands the page to Android's print service, which has Save as PDF.
 
 Build it on GitHub (nothing to install): Actions > android > Run workflow > paste your Render address. The APK
 is under the run's Artifacts (casewatch-apk). It is a debug build: install it by allowing "unknown apps" on
-the phone; for the Play Store you would sign a release build. To build locally with Android Studio:
-`gradle assembleDebug -PcasewatchUrl=https://your-site.onrender.com` in `android/`.
+the phone; for the Play Store you would sign a release build. In Android Studio: File > Open > `android/`, then Run. The site address is `casewatchUrl` in
+`android/gradle.properties`.
 
 ## Automatic updates on your own computer
 No AWS needed. The watchlist is a JSON file (`~/.casewatch/watchlist.json`, or set `CASEWATCH_WATCHLIST`). It holds case details with names, so it lives outside the repo.
